@@ -436,3 +436,12 @@ def test_loess_bootstrap_preserves_inference_across_units():
         np.testing.assert_array_equal(
             scaled["excludes_zero"], reference["excludes_zero"]
         )
+
+
+def test_previous_spline_default_is_available_explicitly():
+    data = frame()
+    result = api.estimate_trend(data, method="smoothing_spline", with_uncertainty=False)
+    expected = api.smoothing_spline_trend(data, with_uncertainty=False)
+    pd.testing.assert_frame_equal(result, expected)
+    assert result["derivative_method"].eq("smoothing_spline").all()
+    assert result["interval_status"].eq("not_requested").all()

@@ -188,3 +188,8 @@ def test_replacing_an_interval_clears_curvature():
     assert normal.critical_value is None
     assert "max_curvature" not in normal.inference.diagnostics
     assert normal.inference.interval_method == "normal"
+
+
+def test_legacy_correction_cannot_override_curvature_strategy():
+    with pytest.raises(TypeError, match="bias_correct"):
+        estimate(MODEL, DATA, bias_correct=True, **OPTIONS)
