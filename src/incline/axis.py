@@ -92,7 +92,7 @@ class TimeAxis:
 
         if isinstance(index, pd.DatetimeIndex):
             elapsed = cast("pd.TimedeltaIndex", index - index[0])
-            values = np.asarray(elapsed.total_seconds() / 86400.0, dtype=np.float64)
+            values = np.asarray(elapsed / pd.Timedelta(days=1), dtype=np.float64)
             unit = "days"
         else:
             try:

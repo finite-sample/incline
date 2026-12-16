@@ -309,9 +309,17 @@ def residual_bootstrap(
     # Standardize the residuals so that scaling by `target` below gives each
     # point exactly the spread the noise model asks for. That is what lets a
     # varying scale be honored as well as a constant one.
-    spread = float(residuals.std())
-    if spread > 1e-12:
-        residuals = residuals / spread
+    # Normalize before squaring so small measurement units cannot make a
+    # positive spread look like zero or apply the noise scale twice.
+    peak = float(np.max(np.abs(residuals)))
+    if np.all(residuals == residuals[0]):
+        warnings.warn(
+            "Residuals have no variation, so no standard error can be bootstrapped.",
+            stacklevel=2,
+        )
+        return None, None, None
+    residuals = residuals / peak
+    residuals = residuals / residuals.std()
 
     replicates: list[npt.NDArray[np.float64]] = []
     failures = 0
