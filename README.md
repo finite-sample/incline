@@ -71,7 +71,7 @@ that smoothing bias is exactly zero:
 | local polynomial, degree 2 | −2.18 | 0.997 | 0.943 |
 | Savitzky-Golay, degree 3 | −0.53 | 0.958 | 0.945 |
 | naive differencing | −0.98 | 0.974 | 0.953 |
-| LOESS | −1.29 | 0.975 | 0.932 |
+| LOESS (`robust=False`) | −1.29 | 0.975 | 0.932 |
 | smoothing spline | −1.24 | 0.953 | 0.920 |
 
 Every result passes the predeclared, replicate-count-aware `simcheck` gate:
@@ -82,10 +82,18 @@ the Savitzky-Golay test rejects 6.0%, 21.0%, 79.2% and 100% of the time.
 
 ## What the intervals do not tell you
 
-They describe the derivative of the **fitted curve**, not of reality. The gap is
-smoothing bias, and it is set by your bandwidth. At an oversmoothed bandwidth a
-perfectly calibrated interval still misses the truth — `bias_correct=True`
-re-centers it, at roughly five times the width.
+A smoother can flatten a sharp change in slope. The interval describes
+sampling uncertainty around the slope the smoother estimates on average.
+Smoothing bias can put the underlying slope well outside the interval.
+Linear smoothers support `bias_correct=True`, which can widen intervals
+substantially.
+
+**Robust LOESS** (the default for `loess_trend`) uses an approximate normal
+interval centered on the reported estimate with a bootstrap standard error.
+In a [400-series study](tests/test_loess_coverage.py), nominal 95% intervals
+covered the expected slope estimate 367 times on a line and 371 times on a
+wave at the midpoint. Only one wave interval covered the underlying slope.
+See [uncertainty](docs/uncertainty.md) for the assumptions and example.
 
 The default also assumes **independent** noise. Under AR(1) errors with φ=0.7
 that reports standard errors about a quarter of their true size and covers 39%

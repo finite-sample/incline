@@ -211,8 +211,10 @@ def loess_trend(
     """Estimate the trend with LOESS.
 
     ``robust=True`` reweights according to the residuals, which makes the fit
-    data-dependent; standard errors then come from the bootstrap. With
-    ``robust=False`` the smoother is linear and they are exact.
+    data-dependent. Pointwise intervals use a normal approximation around
+    the original estimate with a bootstrap standard error. They can
+    undercover and do not correct smoothing bias. With ``robust=False``,
+    the variance is exact for a given noise covariance.
 
     Args:
         df: Time series data.

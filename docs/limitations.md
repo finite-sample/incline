@@ -20,7 +20,7 @@ are separable, and worth separating, because they fail differently:
 | Naive differencing | 1.001 | 0.949 | 0.949 |
 | Local polynomial, bw 0.15 | 1.008 | 0.947 | **0.043** |
 | Smoothing spline, λ=5·10⁴ | 1.018 | 0.952 | **0.056** |
-| LOESS, span 0.3 | 1.026 | 0.952 | **0.089** |
+| LOESS, span 0.3, `robust=False` | 1.026 | 0.952 | **0.089** |
 
 The variance is right in every row. Where the last column collapses, the
 interval is correctly sized and centered in the wrong place, because that
