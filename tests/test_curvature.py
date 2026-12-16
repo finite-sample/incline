@@ -7,6 +7,7 @@ from scipy.stats import norm
 
 from incline import (
     IID,
+    BiasAware,
     Given,
     LocalPolynomial,
     Loess,
@@ -18,7 +19,11 @@ from incline import (
 X = np.arange(21.0) - 10
 DATA = pd.DataFrame({"value": np.sin(X)})
 MODEL = LocalPolynomial(degree=1, bandwidth=0.16, kernel="uniform")
-OPTIONS = {"with_uncertainty": True, "max_curvature": 0.3, "noise": IID(1.0)}
+OPTIONS = {
+    "with_uncertainty": True,
+    "inference": BiasAware(max_curvature=0.3),
+    "noise": IID(1.0),
+}
 
 
 def test_seven_point_slope_and_public_routes():
@@ -48,14 +53,20 @@ def test_coverage_at_worst_case_and_false_bound():
     radius = fit.ci_upper[10] - fit.derivative[10]
     assert np.mean(abs(slopes) <= radius) == pytest.approx(0.95, abs=0.006)
     assert np.mean(abs(slopes) <= norm.ppf(0.975) / np.sqrt(28)) < 0.55
-    wrong = estimate(MODEL, DATA.assign(value=y), **(OPTIONS | {"max_curvature": 0.1}))
+    wrong = estimate(
+        MODEL,
+        DATA.assign(value=y),
+        **(OPTIONS | {"inference": BiasAware(max_curvature=0.1)}),
+    )
     assert np.mean(abs(slopes) <= wrong.ci_upper[10] - wrong.derivative[10]) < 0.7
 
 
 @pytest.mark.parametrize("value", [True, -1, np.inf, np.nan, "2"])
 def test_invalid_curvature(value):
     with pytest.raises(ValueError, match="max_curvature"):
-        estimate(MODEL, DATA, with_uncertainty=True, max_curvature=value)
+        estimate(
+            MODEL, DATA, with_uncertainty=True, inference=BiasAware(max_curvature=value)
+        )
 
 
 @pytest.mark.parametrize(
@@ -63,7 +74,6 @@ def test_invalid_curvature(value):
     [
         {"with_uncertainty": False},
         {"simultaneous": True},
-        {"bias_correct": True},
         {"derivative_order": 0},
         {"derivative_order": 2},
     ],
@@ -93,7 +103,7 @@ def test_irregular_boundary_matches_independent_integral(kernel):
         frame,
         with_uncertainty=True,
         noise=Given(cov),
-        max_curvature=0.3,
+        inference=BiasAware(max_curvature=0.3),
         confidence_level=0.9,
     )
     for i in [0, 4, len(x) - 1]:
@@ -120,7 +130,7 @@ def test_units_translation_and_reversal():
     hours = estimate(
         MODEL,
         DATA.set_axis(24 * X + 1000),
-        **(OPTIONS | {"max_curvature": 0.3 / 24**2}),
+        **(OPTIONS | {"inference": BiasAware(max_curvature=0.3 / 24**2)}),
     )
     reverse = estimate(MODEL, DATA.iloc[::-1].reset_index(drop=True), **OPTIONS)
     for name in ("derivative", "standard_error", "bias_bound", "ci_lower", "ci_upper"):
@@ -134,7 +144,9 @@ def test_units_translation_and_reversal():
 
 def test_zero_bound_gives_normal_interval_and_wider_bounds_never_shrink_it():
     base = estimate(MODEL, DATA, with_uncertainty=True, noise=IID(1.0))
-    zero = estimate(MODEL, DATA, **(OPTIONS | {"max_curvature": 0}))
+    zero = estimate(
+        MODEL, DATA, **(OPTIONS | {"inference": BiasAware(max_curvature=0)})
+    )
     fit = estimate(MODEL, DATA, **OPTIONS)
     for name in ("standard_error", "derivative", "ci_lower", "ci_upper"):
         np.testing.assert_array_equal(getattr(base, name), getattr(zero, name))
@@ -153,7 +165,9 @@ def test_estimated_covariance_is_approximate_even_with_fixed_scale():
         fit = estimate(MODEL, DATA, **(OPTIONS | {"noise": noise}))
         assert fit.inference.diagnostics["covariance"] == "estimated"
         assert "approximate" in fit.summary()
-    flat = estimate(MODEL, DATA * 0, with_uncertainty=True, max_curvature=0.1)
+    flat = estimate(
+        MODEL, DATA * 0, with_uncertainty=True, inference=BiasAware(max_curvature=0.1)
+    )
     assert flat.inference.status == "unavailable"
     assert flat.excludes_zero.isna().all()
 
@@ -174,3 +188,8 @@ def test_replacing_an_interval_clears_curvature():
     assert normal.critical_value is None
     assert "max_curvature" not in normal.inference.diagnostics
     assert normal.inference.interval_method == "normal"
+
+
+def test_legacy_correction_cannot_override_curvature_strategy():
+    with pytest.raises(TypeError, match="bias_correct"):
+        estimate(MODEL, DATA, bias_correct=True, **OPTIONS)

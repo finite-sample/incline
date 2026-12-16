@@ -5,52 +5,47 @@
 [![CI](https://github.com/finite-sample/incline/actions/workflows/ci.yml/badge.svg)](https://github.com/finite-sample/incline/actions?query=workflow%3Aci)
 [![Docs](https://img.shields.io/badge/docs-github.io-blue)](https://finite-sample.github.io/incline/)
 
-How fast is this series moving *right now*? Differencing consecutive
-observations amplifies noise rather than revealing signal, so incline smooths
-the series first and differentiates the smooth.
-
-The second half is the part worth having: **every estimator can report
-uncertainty**, and which machinery produces it is decided by what the smoother
-*is* rather than by what it is called.
+How fast is a noisy series rising or falling? Estimate the local slope
+and a 95% interval at each observation.
 
 ```python
 import numpy as np
 import pandas as pd
-from incline import sgolay_trend
+from incline import LocalPolynomial, estimate
 
+rng = np.random.default_rng(42)
 df = pd.DataFrame(
-    {"value": np.linspace(0, 10, 100) + np.random.normal(0, 0.5, 100)},
+    {"value": np.linspace(0, 10, 100) + rng.normal(0, 0.5, 100)},
     index=pd.date_range("2020-01-01", periods=100),
 )
 
-result = sgolay_trend(df, with_uncertainty=True)
-result[
-    [
-        "derivative_value",
-        "derivative_standard_error",
-        "excludes_zero",
-        "uncertainty_method",
-    ]
-].head()
-```
-
-`excludes_zero` is true when the interval excludes zero, false when it
-contains zero, and missing when there is no usable interval. Check
-`interval_status` and `interval_reason` before filtering out missing rows.
-
-For a report about the fit, use the structured interface on the same data.
-
-```python
-from incline import Loess, estimate
-
-fit = estimate(Loess(), df, with_uncertainty=True, random_state=42)
+fit = estimate(LocalPolynomial(), df)
 print(fit.summary())
-print(fit.inference.diagnostics)
+print(fit.derivative[-1], fit.ci_lower[-1], fit.ci_upper[-1])
 ```
 
-The report separates the source of the standard error from the rule used
-to construct the interval. It records how many bootstrap refits succeeded
-and whether the noise scale was supplied or estimated.
+On the last day the smoothed slope is **0.078 units per day** with an
+approximate 95% interval of **[0.052, 0.103]**. The default quadratic fit
+uses a Gaussian kernel with bandwidth 20% of the time span. The interval
+assumes independent errors with a common variance estimated from the data.
+It applies to one preselected time. A sharp turn can make the instantaneous
+slope quite different from the smoothed slope.
+
+| To change | Use |
+|---|---|
+| Smoothing scale | `estimate(LocalPolynomial(bandwidth=0.1), df)` |
+| Error model for serial correlation | `estimate(LocalPolynomial(), df, noise="ar1")` |
+| Confidence level | `estimate(LocalPolynomial(), df, confidence_level=0.90)` |
+| Compute only the slope and fitted series | `estimate(LocalPolynomial(), df, with_uncertainty=False)` |
+
+For a DataFrame, use `fit.to_frame(df)` or `from incline import estimate_trend`
+and call `estimate_trend(df)`. The `excludes_zero` column is missing when
+the interval is unavailable. Check `interval_reason` before interpreting it.
+
+Intervals can be expensive. Robust LOESS and adaptive smoothing splines
+use 200 bootstrap refits by default. Set `random_state` for reproducibility
+on those fits. See the [inference guide](https://finite-sample.github.io/incline/uncertainty.html)
+for advanced bias options and simultaneous bands.
 
 ## How uncertainty is computed
 
@@ -100,8 +95,7 @@ the Savitzky-Golay test rejects 6.0%, 21.0%, 79.2% and 100% of the time.
 A smoother can flatten a sharp change in slope. The interval describes
 sampling uncertainty around the slope the smoother estimates on average.
 Smoothing bias can put the underlying slope well outside the interval.
-Linear smoothers support `bias_correct=True`, which can widen intervals
-substantially.
+Pilot bias correction can widen intervals substantially.
 
 **Robust LOESS** (the default for `loess_trend`) uses an approximate normal
 interval centered on the reported estimate with a bootstrap standard error.
@@ -116,7 +110,7 @@ of the time; `noise="ar1"` recovers most of it. See
 [Limitations](https://finite-sample.github.io/incline/limitations.html) for both
 in full, with numbers.
 
-For local polynomial slopes, `max_curvature` widens pointwise intervals to
+For local polynomial slopes, a curvature limit can widen pointwise intervals to
 account for possible smoothing bias. It bounds how quickly the underlying
 slope can change. The [curvature example](https://finite-sample.github.io/incline/uncertainty.html#a-curvature-limit-for-the-underlying-slope)
 shows how coverage changes when the assumed limit is too small.

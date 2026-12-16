@@ -504,13 +504,12 @@ def trend_with_deseasonalization(
     :class:`~incline.smoothers.Smoother` rather than a method name, so it works
     with every estimator without a dispatch table.
 
-    With ``with_uncertainty=True`` the uncertainty accounts for the seasonal
+    By default the uncertainty accounts for the seasonal
     fit as well as the trend fit. The standard error comes from bootstrapping
     the **whole pipeline**, drawing from the requested noise process and
     refitting both the decomposition and the trend.
 
-    That costs ``n_bootstrap`` decompositions, which is the price of an honest
-    number and is only paid when a standard error is asked for. If you want the
+    Pass ``with_uncertainty=False`` to skip the bootstrap. If you want the
     cheap interval that treats the adjusted series as data, compose the two
     steps yourself::
 
@@ -547,7 +546,7 @@ def trend_with_deseasonalization(
     from .api import estimate
     from .smoothers import SmoothingSpline, resolve_interval
 
-    requested_uncertainty = fit_kwargs.get("with_uncertainty", False)
+    requested_uncertainty = fit_kwargs.get("with_uncertainty", True)
     requested_simultaneous = fit_kwargs.get("simultaneous", False)
     uncertainty_flags_are_boolean = isinstance(
         requested_uncertainty, (bool, np.bool_)
@@ -602,6 +601,7 @@ def trend_with_deseasonalization(
             spread, lower, upper, noise_label = _bootstrap_pipeline(
                 df,
                 decomposed,
+                point.values,
                 value_column,
                 time_column,
                 method,
@@ -642,6 +642,7 @@ def trend_with_deseasonalization(
 def _bootstrap_pipeline(
     df: pd.DataFrame,
     decomposed: pd.DataFrame,
+    trend: npt.NDArray[np.float64],
     value_column: str,
     time_column: str | None,
     method: str,
@@ -673,10 +674,12 @@ def _bootstrap_pipeline(
     noise_model = resolve_noise(fit_kwargs.get("noise"))
     noise_fit = noise_model.estimate(adjusted, axis)
     noise_label = describe_noise_fit(noise_fit)
+    # With no cycle the decomposition copies the observations into trend_component.
+    # Only the smoother then provides residuals for resampling.
+    no_cycle = decomposed["decomposition_method"].iloc[0] == "none"
     fitted = (
-        decomposed["trend_component"].to_numpy()
-        + decomposed["seasonal_component"].to_numpy()
-    )
+        trend if no_cycle else decomposed["trend_component"].to_numpy()
+    ) + decomposed["seasonal_component"].to_numpy()
     observed = np.asarray(df[value_column], dtype=float)
 
     inner_kwargs = {
@@ -699,9 +702,12 @@ def _bootstrap_pipeline(
     def refit(resampled: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
         replicate = df.copy()
         replicate[value_column] = resampled
-        parts = deseasonalize(replicate, value_column, method, period)
-        working = df.copy()
-        working[value_column] = parts["deseasonalized"].to_numpy()
+        # Repeat automatic cycle detection. An explicitly unusable period
+        # stays unusable at the same series length.
+        working = replicate
+        if not (no_cycle and period is not None):
+            parts = deseasonalize(replicate, value_column, method, period)
+            working[value_column] = parts["deseasonalized"].to_numpy()
         return estimate(
             smoother,
             working,

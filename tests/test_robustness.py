@@ -100,7 +100,10 @@ def test_heavy_tails_do_not_bias_the_estimate(reps):
     estimates = np.array(
         [
             SMOOTHER.fit(
-                AXIS, TRUTH + SHAPES["student_t3"](rng), derivative_order=1
+                AXIS,
+                TRUTH + SHAPES["student_t3"](rng),
+                derivative_order=1,
+                with_uncertainty=False,
             ).derivative[80]
             for _ in range(reps)
         ]

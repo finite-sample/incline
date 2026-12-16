@@ -9,7 +9,7 @@ uncertainty, and which machinery produces it is decided by what the smoother
     >>> from incline import sgolay_trend
     >>> df = pd.DataFrame({"value": np.arange(50.0)},
     ...                   index=pd.date_range("2020-01-01", periods=50))
-    >>> out = sgolay_trend(df, with_uncertainty=True)
+    >>> out = sgolay_trend(df)
     >>> round(out["derivative_value"].iloc[0], 6), out["uncertainty_method"].iloc[0]
     (1.0, 'operator')
 
@@ -18,9 +18,8 @@ Every estimator returns the same columns -- ``derivative_value``,
 ``uncertainty_method`` and ``excludes_zero``. A NaN standard error paired with
 ``uncertainty_method=None`` is a deliberate, documented state, never a missing column.
 
-Standard errors are opt-in via ``with_uncertainty=True`` because the exact
-route costs one smoother evaluation per observation. Noise is assumed
-independent unless you say otherwise with ``noise='ar1'``; under real
+Intervals are on by default. Pass ``with_uncertainty=False`` to skip them.
+Noise is assumed independent unless you say otherwise with ``noise='ar1'``; under real
 autocorrelation the independent assumption understates the uncertainty
 substantially.
 """
@@ -56,6 +55,8 @@ from .simulate import generate_time_series, standard_test_functions
 from .sizer import SiZer, SiZerMap, sizer_analysis, trend_with_sizer
 from .smoothers import (
     SMOOTHERS,
+    BiasAware,
+    BiasCorrected,
     L1TrendFilter,
     LocalPolynomial,
     Loess,
@@ -75,6 +76,8 @@ __all__ = [
     "AR1",
     "IID",
     "SMOOTHERS",
+    "BiasAware",
+    "BiasCorrected",
     "GaussianProcess",
     "Given",
     "Heteroskedastic",

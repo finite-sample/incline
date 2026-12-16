@@ -21,13 +21,13 @@ result[["smoothed_value", "derivative_value"]].head()
 The derivative is reported **per unit of the time axis** — per day for a daily
 `DatetimeIndex`, per unit of your time column if you pass one.
 
-## Ask for uncertainty
+## Read the interval
 
-An estimate without a standard error is hard to act on. Pass `with_uncertainty=True`:
+By default, the 95% interval describes uncertainty in the smoothed slope
+at a preselected time. This example assumes independent errors with common
+variance. Smoothing can flatten a sharp turn.
 
 ```python
-result = sgolay_trend(df, with_uncertainty=True)
-
 result[
     [
         "derivative_value",
@@ -40,8 +40,8 @@ result[
 ].head()
 ```
 
-It is opt-in because the exact route costs one smoother evaluation per
-observation, and that should be a decision rather than a surprise.
+Use `with_uncertainty=False` to skip the interval calculation. This avoids
+200 bootstrap refits for methods such as robust LOESS.
 
 `excludes_zero` is a nullable Boolean. A missing value means that no
 usable interval was available. Inspect `interval_status` before counting
@@ -90,18 +90,16 @@ from incline import (
 )
 ```
 
-If you have no strong preference, use the default smoothing spline:
+The general shortcut fits a local quadratic polynomial by default.
 
 ```python
 from incline import estimate_trend
 
-result = estimate_trend(df, with_uncertainty=True)
+result = estimate_trend(df)
 ```
 
-Pass `method=` explicitly when the scientific question calls for another
-smoother. For example, use `method="local_poly"` for a fixed local-polynomial
-operator or `method="l1_filter"` for piecewise-polynomial trends with sparse
-kinks.
+Pass `method="smoothing_spline"` for the previous default estimator or
+`method="l1_filter"` for piecewise polynomial trends with sparse kinks.
 
 L1 trend filtering requires an explicit smoothing choice. Use an absolute
 `penalty`, or use `penalty_fraction` to express it relative to the exact
@@ -142,7 +140,7 @@ is common in real series — that assumption reports standard errors substantial
 smaller than they should be:
 
 ```python
-result = sgolay_trend(df, with_uncertainty=True, noise="ar1")
+result = sgolay_trend(df, noise="ar1")
 ```
 
 See [Uncertainty](uncertainty.md) for what that costs and what it buys.
@@ -153,8 +151,7 @@ See [Uncertainty](uncertainty.md) for what that costs and what it buys.
 from incline import trending, estimate, SavitzkyGolay
 
 estimates = {
-    name: estimate(SavitzkyGolay(), series, with_uncertainty=True)
-    for name, series in your_series.items()
+    name: estimate(SavitzkyGolay(), series) for name, series in your_series.items()
 }
 
 ranked = trending(estimates, window_length=5, aggregation="mean")

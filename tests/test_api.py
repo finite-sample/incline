@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from incline import api
+from incline import BiasCorrected, api
 from incline.result import CORE_COLUMNS
 from incline.smoothers import SMOOTHERS
 
@@ -82,9 +82,9 @@ def test_every_estimator_returns_the_core_schema(estimator):
 
 
 @pytest.mark.parametrize("estimator", ESTIMATORS)
-def test_uncertainty_is_opt_in(estimator):
-    """Without with_uncertainty=True the columns exist and are honestly empty."""
-    result = estimator(frame())
+def test_uncertainty_opt_out(estimator):
+    """When opting out the columns exist and are honestly empty."""
+    result = estimator(frame(), with_uncertainty=False)
     assert result["derivative_standard_error"].isna().all()
     assert result["uncertainty_method"].isna().all() | (
         result["uncertainty_method"].iloc[0] is None
@@ -97,9 +97,9 @@ def test_uncertainty_is_opt_in(estimator):
 
 
 @pytest.mark.parametrize("estimator", ESTIMATORS)
-def test_se_true_fills_in_the_uncertainty(estimator):
+def test_default_fills_in_the_uncertainty(estimator):
     """And with it, every uncertainty column is populated."""
-    result = estimator(frame(), with_uncertainty=True)
+    result = estimator(frame())
     assert result["derivative_standard_error"].notna().any()
     assert result["derivative_ci_lower"].notna().any()
     assert result["uncertainty_method"].iloc[0] in {"operator", "bootstrap", "native"}
@@ -118,7 +118,7 @@ def test_reported_slope_is_invariant_to_sampling_step(estimator, step):
     """
     x = np.arange(N, dtype=float) * step
     data = pd.DataFrame({"value": 2.0 * x, "t": x})
-    result = estimator(data, time_column="t")
+    result = estimator(data, time_column="t", with_uncertainty=False)
     interior = result["derivative_value"].to_numpy()[15:-15]
     interior = interior[np.isfinite(interior)]
     assert np.median(interior) == pytest.approx(2.0, rel=0.15)
@@ -134,7 +134,7 @@ def test_integer_time_column_is_not_read_as_positional(estimator):
     """
     times = (np.arange(N) * 10).astype(np.int64)
     data = pd.DataFrame({"value": 2.0 * times.astype(float), "t": times})
-    result = estimator(data, time_column="t")
+    result = estimator(data, time_column="t", with_uncertainty=False)
     interior = result["derivative_value"].to_numpy()[15:-15]
     interior = interior[np.isfinite(interior)]
     assert np.median(interior) == pytest.approx(2.0, rel=0.15)
@@ -214,9 +214,9 @@ def test_irregular_sampling_is_refused_by_grid_methods(estimator):
         estimator(data, time_column="t")
 
 
-def test_estimate_trend_defaults_to_smoothing_spline():
+def test_estimate_trend_defaults_to_local_polynomial():
     result = api.estimate_trend(frame())
-    assert result["derivative_method"].iloc[0] == "smoothing_spline"
+    pd.testing.assert_frame_equal(result, api.local_polynomial_trend(frame()))
 
 
 def test_removed_auto_method_is_refused():
@@ -261,16 +261,14 @@ def test_pilot_scale_reaches_bias_correction_through_both_public_routes():
         smoother,
         data,
         with_uncertainty=True,
-        bias_correct=True,
-        pilot_scale=0.1,
+        inference=BiasCorrected(pilot_scale=0.1),
     )
     tabular = api.estimate_trend(
         data,
         method="sgolay",
         window_length=21,
         with_uncertainty=True,
-        bias_correct=True,
-        pilot_scale=0.1,
+        inference=BiasCorrected(pilot_scale=0.1),
     )
     np.testing.assert_allclose(
         tabular["derivative_value"], structured.derivative, equal_nan=True
@@ -331,7 +329,7 @@ def test_every_estimator_rejects_missing_values(estimator):
 def test_public_estimators_reject_noise_that_cannot_affect_the_result(estimator):
     """The functional API must not preserve an ignored estimation option."""
     with pytest.raises(ValueError, match="noise"):
-        estimator(frame(), noise="iid")
+        estimator(frame(), noise="iid", with_uncertainty=False)
 
 
 def test_second_derivative_is_available_where_supported():
@@ -438,3 +436,12 @@ def test_loess_bootstrap_preserves_inference_across_units():
         np.testing.assert_array_equal(
             scaled["excludes_zero"], reference["excludes_zero"]
         )
+
+
+def test_previous_spline_default_is_available_explicitly():
+    data = frame()
+    result = api.estimate_trend(data, method="smoothing_spline", with_uncertainty=False)
+    expected = api.smoothing_spline_trend(data, with_uncertainty=False)
+    pd.testing.assert_frame_equal(result, expected)
+    assert result["derivative_method"].eq("smoothing_spline").all()
+    assert result["interval_status"].eq("not_requested").all()

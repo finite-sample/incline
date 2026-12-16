@@ -12,6 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
+from incline import BiasCorrected
 from incline.axis import TimeAxis
 from incline.noise import AR1, IID, Given
 from incline.result import TrendEstimate
@@ -130,7 +131,7 @@ def test_nonlinear_smoothers_declare_themselves_nonlinear(smoother):
 def test_bias_correction_is_refused_for_nonlinear_smoothers(smoother):
     """The correction is operator composition, so it needs an operator."""
     with pytest.raises(ValueError, match="not a linear smoother"):
-        smoother.fit(AXIS, noisy(), derivative_order=1, bias_correct=True)
+        smoother.fit(AXIS, noisy(), derivative_order=1, inference=BiasCorrected())
 
 
 @pytest.mark.parametrize("smoother", NONLINEAR)
@@ -150,14 +151,16 @@ def test_bootstrap_smoothers_refuse_simultaneous_bands(smoother):
 def test_simultaneous_requires_uncertainty():
     """A whole-curve request cannot be silently ignored when intervals are off."""
     with pytest.raises(ValueError, match="requires with_uncertainty=True"):
-        SavitzkyGolay().fit(AXIS, noisy(), simultaneous=True)
+        SavitzkyGolay().fit(AXIS, noisy(), simultaneous=True, with_uncertainty=False)
 
 
 @pytest.mark.parametrize("name", ALL_NAMES)
 def test_estimate_recovers_a_straight_line(name):
     """Every smoother must get a constant slope right on noiseless data."""
     y = 2.0 * AXIS.x + 1.0
-    estimate = build_for_test(name).fit(AXIS, y, derivative_order=1)
+    estimate = build_for_test(name).fit(
+        AXIS, y, derivative_order=1, with_uncertainty=False
+    )
     interior = estimate.derivative[10:-10]
     assert np.allclose(interior, 2.0, atol=0.05), f"{name} got {interior[:3]}"
 
@@ -165,7 +168,9 @@ def test_estimate_recovers_a_straight_line(name):
 @pytest.mark.parametrize("name", ALL_NAMES)
 def test_fit_without_se_leaves_uncertainty_honestly_empty(name):
     """Absent uncertainty is NaN plus a None label, never a missing column."""
-    estimate = build_for_test(name).fit(AXIS, noisy(), derivative_order=1)
+    estimate = build_for_test(name).fit(
+        AXIS, noisy(), derivative_order=1, with_uncertainty=False
+    )
     assert isinstance(estimate, TrendEstimate)
     assert estimate.standard_error is None
     assert estimate.has_uncertainty is False
@@ -544,7 +549,7 @@ def test_l1_filter_matches_cvxpy_reference(x, expected):
 def test_zero_l1_penalty_returns_the_observations_exactly():
     """At lambda zero the objective is minimized by the unaltered data."""
     y = noisy(31)
-    estimate = L1TrendFilter(penalty=0).fit(AXIS, y)
+    estimate = L1TrendFilter(penalty=0).fit(AXIS, y, with_uncertainty=False)
     np.testing.assert_array_equal(estimate.values, y)
 
 
@@ -669,7 +674,7 @@ def test_bias_correction_widens_and_recentres(smoother):
     y = noisy(13)
     plain = smoother.fit(AXIS, y, derivative_order=1, with_uncertainty=True)
     corrected = smoother.fit(
-        AXIS, y, derivative_order=1, with_uncertainty=True, bias_correct=True
+        AXIS, y, derivative_order=1, with_uncertainty=True, inference=BiasCorrected()
     )
     assert corrected.provenance.bias_corrected
     assert np.nanmean(corrected.standard_error) >= np.nanmean(plain.standard_error)
@@ -678,12 +683,14 @@ def test_bias_correction_widens_and_recentres(smoother):
 def test_bias_correction_is_refused_without_a_smoothing_scale():
     """Finite differencing has no smoothing bias for a pilot fit to estimate."""
     with pytest.raises(ValueError, match=r"bias correction.*no smoothing scale"):
-        NaiveDifference().fit(AXIS, noisy(), derivative_order=1, bias_correct=True)
+        NaiveDifference().fit(
+            AXIS, noisy(), derivative_order=1, inference=BiasCorrected()
+        )
 
 
 def test_pilot_scale_requires_bias_correction():
     """A pilot setting must not be accepted when no pilot fit will run."""
-    with pytest.raises(ValueError, match="requires bias_correct=True"):
+    with pytest.raises(TypeError, match="pilot_scale"):
         SavitzkyGolay().fit(AXIS, noisy(), pilot_scale=0.1)
 
 

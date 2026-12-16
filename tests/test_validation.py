@@ -10,6 +10,7 @@ import pytest
 
 from incline import (
     SMOOTHERS,
+    BiasCorrected,
     GaussianProcess,
     L1TrendFilter,
     LocalPolynomial,
@@ -44,7 +45,7 @@ def test_confidence_level_must_be_strictly_between_zero_and_one(confidence_level
 
 def test_confidence_level_exists_exactly_when_interval_bounds_exist():
     """Neither an unlabeled interval nor a confidence level without one is valid."""
-    estimate = SavitzkyGolay(window_length=7).fit(AXIS, VALUES)
+    estimate = SavitzkyGolay(window_length=7).fit(AXIS, VALUES, with_uncertainty=False)
     with pytest.raises(ValueError, match="requires interval bounds"):
         replace(estimate, confidence_level=0.95)
 
@@ -203,7 +204,7 @@ def test_noise_provenance_names_the_actual_covariance_structure(
         VALUES,
         with_uncertainty=True,
         noise=noise,
-        bias_correct=bias_correct,
+        inference=BiasCorrected() if bias_correct else None,
     )
     assert estimate.provenance.noise.startswith(label)
 
@@ -250,7 +251,7 @@ def test_native_posterior_rejects_external_noise_in_every_mode(
 def test_noise_is_rejected_when_it_cannot_affect_the_result(smoother, noise):
     """Neither a valid nor invalid unused option may survive as provenance."""
     with pytest.raises(ValueError, match="with_uncertainty=True or omit noise"):
-        smoother.fit(AXIS, VALUES, noise=noise)
+        smoother.fit(AXIS, VALUES, noise=noise, with_uncertainty=False)
 
 
 def test_bias_correction_cannot_bypass_unused_noise_validation():
@@ -260,7 +261,8 @@ def test_bias_correction_cannot_bypass_unused_noise_validation():
             AXIS,
             VALUES,
             noise=IID(standard_deviation=0.2),
-            bias_correct=True,
+            inference=BiasCorrected(),
+            with_uncertainty=False,
         )
 
 
@@ -272,6 +274,7 @@ def test_adaptive_spline_uses_noise_without_requesting_uncertainty():
         AXIS,
         values,
         noise=AR1(phi=0.7, standard_deviation=0.2),
+        with_uncertainty=False,
     )
 
     assert correlated.provenance.noise.startswith("ar1(")
@@ -432,7 +435,7 @@ def test_sizer_domains_are_enforced(config):
 )
 def test_ranking_domains_and_irrelevant_arguments_are_enforced(kwargs):
     """Ranking options must be meaningful for the selected input and summary."""
-    estimate = SavitzkyGolay(window_length=7).fit(AXIS, VALUES)
+    estimate = SavitzkyGolay(window_length=7).fit(AXIS, VALUES, with_uncertainty=False)
     with pytest.raises((TypeError, ValueError)):
         trending({"series": estimate}, **kwargs)
 
