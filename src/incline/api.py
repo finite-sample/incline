@@ -61,6 +61,7 @@ def estimate(
     with_uncertainty: bool = False,
     noise: NoiseModel | str | None = None,
     bias_correct: bool = False,
+    max_curvature: float | None = None,
     simultaneous: bool = False,
     confidence_level: float | None = None,
     pilot_scale: float | None = None,
@@ -81,6 +82,8 @@ def estimate(
             spline also uses it for the point fit. Rejected when the selected
             route cannot use it.
         bias_correct: Subtract estimated smoothing bias. Linear smoothers only.
+        max_curvature: Bound on absolute curvature per squared time unit for
+            pointwise local polynomial slope intervals.
         simultaneous: Return a whole-curve band for a fixed linear smoother.
         confidence_level: Confidence level for intervals.
         pilot_scale: Scale of the pilot fit used for bias correction.
@@ -99,6 +102,7 @@ def estimate(
         with_uncertainty=with_uncertainty,
         noise=noise,
         bias_correct=bias_correct,
+        max_curvature=max_curvature,
         simultaneous=simultaneous,
         confidence_level=confidence_level,
         pilot_scale=pilot_scale,

@@ -124,6 +124,8 @@ class TrendEstimate:
         ci_upper: Upper interval bound, or None.
         confidence_level: Confidence level of the interval, or None when no
             interval exists.
+        bias_bound: Worst-case slope bias under the supplied curvature limit.
+        critical_value: Pointwise multiplier for a bias-aware interval.
         index: Original pandas index, preserved for ``to_frame``.
     """
 
@@ -137,6 +139,8 @@ class TrendEstimate:
     ci_upper: npt.NDArray[np.float64] | None = None
     confidence_level: float | None = None
     index: pd.Index | None = None
+    bias_bound: npt.NDArray[np.float64] | None = None
+    critical_value: npt.NDArray[np.float64] | None = None
 
     def __post_init__(self) -> None:
         """Validate result shapes, intervals, and uncertainty metadata."""
@@ -147,6 +151,8 @@ class TrendEstimate:
             "standard_error",
             "ci_lower",
             "ci_upper",
+            "bias_bound",
+            "critical_value",
         ):
             arr = getattr(self, name)
             if arr is None:
@@ -159,6 +165,17 @@ class TrendEstimate:
                     f"{name} has length {len(array)} but the axis has {n} points"
                 )
             object.__setattr__(self, name, array)
+        has_bounds = self.bias_bound is not None or self.critical_value is not None
+        if (has_bounds or self.provenance.interval_method == "bias_aware") and (
+            self.bias_bound is None
+            or self.critical_value is None
+            or self.provenance.interval_method != "bias_aware"
+            or not {"covariance", "max_curvature"} <= self.provenance.diagnostics.keys()
+            or not np.all(np.isfinite(self.bias_bound) & (self.bias_bound >= 0))
+            or np.any(self.critical_value < 0)
+            or np.any(np.isinf(self.critical_value))
+        ):
+            raise ValueError("Invalid bias-aware interval diagnostics")
         if (
             isinstance(self.derivative_order, (bool, np.bool_))
             or not isinstance(self.derivative_order, (int, np.integer))
@@ -251,7 +268,15 @@ class TrendEstimate:
             if self.derivative_order == 1
             else f"derivative of order {self.derivative_order} ({self.axis.unit})"
         )
-        if p.uncertainty_method == "native":
+        if method == "bias_aware":
+            target = f"underlying {quantity}"
+            assumptions = (
+                "Pointwise Gaussian coverage requires fixed weights, a valid "
+                "curvature bound and the correct noise covariance."
+            )
+            if p.diagnostics["covariance"] == "estimated":
+                assumptions += " Estimated covariance makes coverage approximate."
+        elif p.uncertainty_method == "native":
             target = f"posterior {quantity}"
             assumptions = "Conditional on the fitted probability model."
         elif p.uncertainty_method == "pipeline_bootstrap":
@@ -358,6 +383,13 @@ class TrendEstimate:
                 np.asarray(None, dtype=object),
             ),
         }
+        if self.bias_bound is not None:
+            columns.update(
+                bias_bound=self.bias_bound,
+                critical_value=self.critical_value,
+                max_curvature=self.provenance.diagnostics["max_curvature"],
+                covariance_source=self.provenance.diagnostics["covariance"],
+            )
         collisions = set(columns).intersection(self.provenance.params)
         if collisions:
             names = ", ".join(sorted(collisions))
@@ -417,20 +449,31 @@ class TrendEstimate:
                 self.derivative, standard_error, confidence_level
             )
 
+        provenance = self.provenance
+        if provenance.interval_method == "bias_aware":
+            diagnostics = dict(provenance.diagnostics)
+            diagnostics.pop("max_curvature", None)
+            diagnostics.pop("covariance", None)
+            provenance = replace(
+                provenance, interval_method=None, diagnostics=diagnostics
+            )
+
         return replace(
             self,
             standard_error=standard_error,
+            bias_bound=None,
+            critical_value=None,
             ci_lower=ci_lower,
             ci_upper=ci_upper,
             confidence_level=confidence_level,
             provenance=replace(
-                self.provenance,
+                provenance,
                 uncertainty_method=uncertainty_method,
                 interval_method={
                     "operator": "simulated_band" if simultaneous else "normal",
                     "native": "posterior",
                     "pipeline_bootstrap": "percentile",
-                }.get(uncertainty_method or "", self.provenance.interval_method),
+                }.get(uncertainty_method or "", provenance.interval_method),
                 noise=noise,
                 simultaneous=simultaneous,
             ),
