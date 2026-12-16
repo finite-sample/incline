@@ -53,6 +53,7 @@ __all__ = [
     "assert_se_calibrated",
     "assert_unbiased",
     "binomial_band",
+    "coverage_at",
     "draw_from_gp_prior",
     "draw_from_local_linear_trend",
     "monte_carlo",
@@ -111,8 +112,10 @@ def monte_carlo(
             if phi == 0.0
             else NoiseGenerator.ar1(n, phi, sigma, rng)
         )
+        # A fresh stream per series also makes nested bootstrap studies repeatable.
+        options = {"random_state": rng, **fit_kwargs}
         fitted = smoother.fit(
-            axis, truth + noise, derivative_order=1, with_uncertainty=True, **fit_kwargs
+            axis, truth + noise, derivative_order=1, with_uncertainty=True, **options
         )
         has_interval = fitted.ci_lower is not None and fitted.ci_upper is not None
         return Estimate(
@@ -128,6 +131,16 @@ def monte_carlo(
         )
 
     return _run_study(replicate, truth=target, reps=reps, seed=seed)
+
+
+def coverage_at(result: MonteCarloResult, target: float) -> float:
+    """Score the same pointwise intervals against an independent target."""
+    lo, hi = result.lowers, result.uppers
+    if lo is None or hi is None or not np.isfinite(target):
+        raise ValueError("coverage requires intervals and a finite target")
+    if not np.all(np.isfinite(lo) & np.isfinite(hi) & (lo <= hi)):
+        raise ValueError("coverage requires finite, ordered endpoints")
+    return float(np.mean((lo <= target) & (target <= hi)))
 
 
 def draw_from_gp_prior(
