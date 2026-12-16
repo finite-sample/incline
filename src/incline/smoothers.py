@@ -138,6 +138,7 @@ class Smoother(ABC):
 
     name: ClassVar[str]
     linear: ClassVar[bool] = False
+    _normal_bootstrap: ClassVar[bool] = False
     has_native_posterior: ClassVar[bool] = False
     supported_orders: ClassVar[frozenset[int]] = frozenset({1, 2})
     _minimum_observations: ClassVar[int] = 1
@@ -652,9 +653,10 @@ class Smoother(ABC):
             random_state: Seed or Generator.
 
         Returns:
-            Standard errors and percentile interval bounds.
+            Standard errors and pointwise interval bounds.
         """
         del noise_model
+        center = estimate.derivative if self._normal_bootstrap else None
         if noise_fit.explicit is not None:
             return parametric_bootstrap(
                 fitted=estimate.values,
@@ -663,6 +665,7 @@ class Smoother(ABC):
                 n_bootstrap=n_bootstrap,
                 confidence_level=confidence_level,
                 random_state=random_state,
+                normal_center=center,
             )
         block = bootstrap_block_size(axis.n) if noise_fit.phi else None
         return residual_bootstrap(
@@ -673,6 +676,7 @@ class Smoother(ABC):
             confidence_level=confidence_level,
             block_size=block,
             random_state=random_state,
+            normal_center=center,
             scale=noise_fit.bootstrap_scale(axis.n),
         )
 
@@ -1151,6 +1155,9 @@ class Loess(Smoother):
     """
 
     name: ClassVar[str] = "loess"
+    # Refitting LOWESS smooths the curve again. On a bend, the refit
+    # percentiles can concentrate far from the original estimate.
+    _normal_bootstrap: ClassVar[bool] = True
     supported_orders: ClassVar[frozenset[int]] = frozenset({0, 1})
 
     span: float = 0.3

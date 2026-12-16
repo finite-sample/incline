@@ -68,3 +68,39 @@ def test_robust_loess_intervals(shape, reps, capsys):
     if shape == "wave":
         # Negative control: the signal bends too quickly for this span.
         assert truth_rate < 0.05
+
+
+@pytest.mark.parametrize("order", [0, 1])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_loess_bootstrap_centers_on_reported_fit(order, explicit):
+    """Exercise both bootstrap engines and a nondefault confidence level."""
+    from statistics import NormalDist
+
+    import pandas as pd
+
+    from incline import loess_trend
+    from incline.noise import Given
+
+    signal = 2 * np.sin(np.pi * X / 8)
+    frame = pd.DataFrame(
+        {"value": signal + np.random.default_rng(41).normal(size=AXIS.n)}
+    )
+    noise = Given(np.eye(AXIS.n)) if explicit else None
+    fit = loess_trend(
+        frame,
+        noise=noise,
+        derivative_order=order,
+        with_uncertainty=True,
+        n_bootstrap=40,
+        confidence_level=0.9,
+        random_state=71,
+    )
+    original = loess_trend(frame, derivative_order=order)
+    np.testing.assert_array_equal(fit.derivative_value, original.derivative_value)
+    assert (fit.derivative_standard_error > 0).all()
+    radius = NormalDist().inv_cdf(0.95) * fit.derivative_standard_error
+    np.testing.assert_allclose(fit.derivative_ci_lower, fit.derivative_value - radius)
+    np.testing.assert_allclose(fit.derivative_ci_upper, fit.derivative_value + radius)
+    np.testing.assert_array_equal(
+        fit.significant_trend, fit.derivative_value.abs() > radius
+    )
