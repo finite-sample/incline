@@ -90,10 +90,10 @@ substantially.
 
 **Robust LOESS** (the default for `loess_trend`) uses an approximate normal
 interval centered on the reported estimate with a bootstrap standard error.
-In a [400-series study](tests/test_loess_coverage.py), nominal 95% intervals
+In a [400-series study](https://github.com/finite-sample/incline/blob/master/tests/test_loess_coverage.py), nominal 95% intervals
 covered the expected slope estimate 367 times on a line and 371 times on a
 wave at the midpoint. Only one wave interval covered the underlying slope.
-See [uncertainty](docs/uncertainty.md) for the assumptions and example.
+See [uncertainty](https://finite-sample.github.io/incline/uncertainty.html#robust-loess-intervals) for the assumptions and example.
 
 The default also assumes **independent** noise. Under AR(1) errors with φ=0.7
 that reports standard errors about a quarter of their true size and covers 39%
