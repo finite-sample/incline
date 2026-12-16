@@ -59,8 +59,11 @@ model = LocalPolynomial(degree=1, bandwidth=0.16, kernel="uniform")
 
 for limit in (0.0, 0.1, 0.3, 0.6):
     fit = estimate(
-        model, data, with_uncertainty=True,
-        noise=IID(standard_deviation=1.0), max_curvature=limit,
+        model,
+        data,
+        with_uncertainty=True,
+        noise=IID(standard_deviation=1.0),
+        max_curvature=limit,
     )
     print(limit, fit.bias_bound[10], fit.ci_lower[10], fit.ci_upper[10])
 ```
