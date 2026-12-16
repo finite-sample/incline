@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Standardize residuals even for very small measurement units. Previously
+  the residual bootstrap could apply the noise scale twice, making standard
+  errors too small and reporting spurious trends. Constant residuals now
+  yield a warning and unavailable uncertainty.
+
 ## 2.0.0 — 2026-08-29
 
 This release makes the public vocabulary consistent and turns validation and

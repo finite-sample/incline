@@ -406,3 +406,31 @@ def test_uncertainty_options_reach_the_fit_and_settings_reach_the_constructor():
     )
     assert result["window_length"].iloc[0] == 21
     assert result["derivative_standard_error"].notna().all()
+
+
+def test_loess_bootstrap_preserves_inference_across_units():
+    y = np.random.default_rng(5).normal(size=50)
+
+    def fit(unit):
+        return api.loess_trend(
+            pd.DataFrame({"value": y * unit}),
+            with_uncertainty=True,
+            n_bootstrap=50,
+            random_state=11,
+        )
+
+    reference = fit(1.0)
+    assert np.all(reference["derivative_standard_error"] > 0)
+    for unit in (1e-14, 1e4):
+        scaled = fit(unit)
+        for column in (
+            "derivative_standard_error",
+            "derivative_ci_lower",
+            "derivative_ci_upper",
+        ):
+            np.testing.assert_allclose(
+                scaled[column] / unit, reference[column], atol=1e-10
+            )
+        np.testing.assert_array_equal(
+            scaled["significant_trend"], reference["significant_trend"]
+        )

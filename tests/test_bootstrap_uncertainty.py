@@ -560,3 +560,12 @@ def test_l1_regularization_bias_near_a_slope_change(reps):
             f"{poor_coverage_ceiling:.3f} ceiling for a 0.05 claim; reassess the "
             "documented limitation"
         )
+
+
+def test_no_residual_variation_cannot_support_a_bootstrap():
+    from incline.uncertainty import residual_bootstrap
+
+    y = np.arange(10.0)
+    with pytest.warns(UserWarning, match="no variation"):
+        result = residual_bootstrap(y, y, lambda values: values, scale=1.0)
+    assert result == (None, None, None)
