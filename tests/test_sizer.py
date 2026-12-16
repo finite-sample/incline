@@ -213,8 +213,15 @@ def test_bootstrapped_sizer_is_reproducible_from_one_random_state():
         n_bootstrap=10,
         random_state=17,
     )
-    first = config.fit(series())
-    second = config.fit(series())
+    # The smallest span interpolates every observation. Only the second
+    # scale has residual variation that can support a bootstrap.
+    with pytest.warns(UserWarning, match="Residuals have no variation"):
+        first = config.fit(series())
+    with pytest.warns(UserWarning, match="Residuals have no variation"):
+        second = config.fit(series())
+    assert np.isnan(first.standard_error[0]).all()
+    assert np.isfinite(first.standard_error[1]).all()
+    assert np.any(first.standard_error[1] > 0)
     np.testing.assert_array_equal(first.standard_error, second.standard_error)
 
 
