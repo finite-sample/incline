@@ -116,6 +116,11 @@ of the time; `noise="ar1"` recovers most of it. See
 [Limitations](https://finite-sample.github.io/incline/limitations.html) for both
 in full, with numbers.
 
+For local polynomial slopes, `max_curvature` widens pointwise intervals to
+account for possible smoothing bias. It bounds how quickly the underlying
+slope can change. The [curvature example](https://finite-sample.github.io/incline/uncertainty.html#a-curvature-limit-for-the-underlying-slope)
+shows how coverage changes when the assumed limit is too small.
+
 ## Methods
 
 ```python

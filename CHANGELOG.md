@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add optional `max_curvature` for pointwise local polynomial slope intervals.
+  Report the bias bound, critical value and covariance source. Estimated
+  covariance gives approximate coverage. Existing calls retain their results.
+
 ### Breaking changes to inference
 
 | Previous use | Replacement |

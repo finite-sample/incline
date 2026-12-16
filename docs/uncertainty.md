@@ -32,6 +32,95 @@ The declaration is enforced. A smoother that claims to be linear has its operato
 checked against its own output before any exact standard error is issued, so a
 wrong claim raises rather than quietly producing wrong inference.
 
+## A curvature limit for the underlying slope
+
+Suppose you measure support in percentage points each day. Setting
+`max_curvature=0.3` means the daily slope can change by at most 0.3
+percentage points per day over one day, or 0.15 over half a day.
+This restriction applies throughout the observed time range, including
+between observations. The units are outcome units per squared time unit.
+Datetime axes use days. Changing a numeric axis from days to hours means
+dividing the limit by 24 squared.
+
+For a fixed local polynomial of degree at least one, the option changes
+the interval for the first derivative. It leaves the fitted slope and
+standard error unchanged. Here the noise standard deviation is known
+because we generate the observations ourselves.
+
+```python
+import numpy as np
+import pandas as pd
+from incline import IID, LocalPolynomial, estimate
+
+x = np.arange(21.0) - 10
+rng = np.random.default_rng(739)
+data = pd.DataFrame({"value": 0.15 * x * abs(x) + rng.normal(size=len(x))})
+model = LocalPolynomial(degree=1, bandwidth=0.16, kernel="uniform")
+
+for limit in (0.0, 0.1, 0.3, 0.6):
+    fit = estimate(
+        model, data, with_uncertainty=True,
+        noise=IID(standard_deviation=1.0), max_curvature=limit,
+    )
+    print(limit, fit.bias_bound[10], fit.ci_lower[10], fit.ci_upper[10])
+```
+
+The slope at the midpoint is zero. The seven observations in the local
+window have slope weights equal to their offsets divided by 28.
+In this example the slope changes at the maximum allowed rate on both
+sides. The expected fitted slope is 0.386 and its standard error is 0.189.
+The table uses 30,000 independent Gaussian noise draws at this point
+with seed 739, as in `tests/test_curvature.py`.
+
+| Assumed limit | Maximum bias allowed | Interval width | Fraction covering zero |
+|---:|---:|---:|---:|
+| 0 | 0.000 | 0.741 | 46.3% |
+| 0.1 | 0.129 | 0.884 | 61.6% |
+| 0.3 | 0.386 | 1.393 | 95.1% |
+| 0.6 | 0.771 | 2.165 | 100.0% (rounded) |
+
+Choose a defensible limit before examining results. Reporting a range of
+assumptions can be useful. Selecting the narrowest interval that supports
+a conclusion invalidates the coverage argument.
+
+### When coverage applies
+
+For each preselected time, the interval covers the underlying slope at
+least at the requested rate under these conditions.
+
+- The time grid, kernel, degree, bandwidth and curvature limit are fixed
+  independently of the observed outcomes.
+- The slope satisfies the stated rate-of-change limit.
+- The errors are jointly Gaussian with mean zero and the supplied
+  covariance is correct. Use `Given` for a known full covariance matrix.
+
+If any covariance parameters are estimated, including with the default
+noise model, coverage is approximate. Supplying an estimate yourself also
+does not make it known. Zero standard errors yield unavailable intervals.
+The guarantee applies to individual times. It does not cover the whole
+curve simultaneously, a selected maximum or a subsequent ranking.
+
+### Calculation and diagnostics
+
+For weights w at time t, the response to a bend at u equals the weighted
+sum of max(time − u, 0) minus the indicator that u is below t. The
+integral of its absolute value times the curvature limit gives the sharp
+bias bound. The calculation splits the integral at the target and at
+each sign change, including at boundaries and on irregular grids.
+
+Following [Armstrong and Kolesár](https://doi.org/10.3982/QE1199),
+the critical value is the requested quantile of the absolute value of a
+unit-variance normal variable whose mean equals the bias bound divided by
+the standard error. The interval extends that many standard errors on
+each side of the original slope. A zero limit recovers the ordinary
+normal interval.
+
+Inspect `fit.summary()`, `fit.bias_bound` and `fit.critical_value`.
+The DataFrame adds `bias_bound`, `critical_value`, `max_curvature` and
+`covariance_source`. The interval method is `bias_aware`. The option
+requires `with_uncertainty=True` and cannot be combined with
+`bias_correct=True` or `simultaneous=True`.
+
 ## Robust LOESS intervals
 
 For `loess_trend(..., with_uncertainty=True)` with the default
