@@ -33,7 +33,10 @@ CORE_COLUMNS = (
     "simultaneous",
     "bias_corrected",
     "noise_model",
-    "significant_trend",
+    "excludes_zero",
+    "interval_status",
+    "interval_method",
+    "interval_reason",
 )
 
 
@@ -55,6 +58,9 @@ class Provenance:
         simultaneous: Whether the interval is a simultaneous band rather than
             a pointwise interval.
         params: Smoother-specific settings, emitted as extra frame columns.
+        interval_method: Rule used to construct interval endpoints.
+        requested_level: Probability requested even when refits are unavailable.
+        diagnostics: Effective options, draw counts and failure details.
     """
 
     method: str
@@ -63,6 +69,44 @@ class Provenance:
     bias_corrected: bool = False
     simultaneous: bool = False
     params: dict[str, Any] = field(default_factory=dict)
+    interval_method: str | None = None
+    requested_level: float | None = None
+    diagnostics: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class InferenceReport:
+    """Fit-level interval interpretation, separate from pointwise availability."""
+
+    status: str
+    uncertainty_method: str | None
+    noise: str | None
+    target: str
+    interval_method: str | None
+    scope: str | None
+    confidence_level: float | None
+    diagnostics: dict[str, Any]
+    reason: str | None
+    assumptions: str
+
+
+def interval_decisions(
+    lower: npt.NDArray[np.float64],
+    upper: npt.NDArray[np.float64],
+    error: npt.NDArray[np.float64],
+) -> pd.arrays.BooleanArray:
+    """Identify usable intervals excluding zero.
+
+    Args:
+        lower: Lower endpoints.
+        upper: Upper endpoints.
+        error: Standard errors.
+
+    Returns:
+        Nullable flags. Zero spread is treated as degenerate even when supplied.
+    """
+    usable = np.isfinite(lower) & np.isfinite(upper) & np.isfinite(error) & (error > 0)
+    return pd.arrays.BooleanArray((lower > 0) | (upper < 0), ~usable)
 
 
 @dataclass(frozen=True)
@@ -162,27 +206,111 @@ class TrendEstimate:
         return self.standard_error is not None
 
     @property
-    def significant(self) -> npt.NDArray[np.bool_]:
-        """Where the interval excludes zero.
+    def excludes_zero(self) -> pd.arrays.BooleanArray:
+        """Whether each usable interval excludes zero, missing otherwise."""
+        if (
+            self.ci_lower is None
+            or self.ci_upper is None
+            or self.standard_error is None
+        ):
+            return pd.arrays.BooleanArray(
+                np.zeros(self.axis.n, dtype=bool), np.ones(self.axis.n, dtype=bool)
+            )
+        return interval_decisions(self.ci_lower, self.ci_upper, self.standard_error)
 
-        All False when no interval was computed -- absence of evidence is not
-        reported as a significant trend.
+    @property
+    def interval_status(self) -> npt.NDArray[np.str_]:
+        """Distinguish missing requests from unavailable or degenerate rows."""
+        if self.ci_lower is None:
+            requested = (
+                self.provenance.requested_level is not None or self.has_uncertainty
+            )
+            return np.full(self.axis.n, "unavailable" if requested else "not_requested")
+        return np.where(self.excludes_zero.isna(), "unavailable", "available")
 
-        A zero standard error also yields False. That case arises when the
-        noise level is estimated as exactly zero, which means there is no
-        evidence about the noise rather than evidence of no noise. The interval
-        then collapses onto the point estimate, and without this guard a
-        derivative of 3e-17 -- floating-point dust on a flat line -- excludes
-        zero and gets reported as a significant trend at every point.
-        """
-        if self.ci_lower is None or self.ci_upper is None:
-            return np.zeros(self.axis.n, dtype=bool)
-        usable = np.isfinite(self.ci_lower) & np.isfinite(self.ci_upper)
-        if self.standard_error is not None:
-            usable &= np.isfinite(self.standard_error) & (self.standard_error > 0)
-        return np.asarray(
-            usable & ((self.ci_lower > 0) | (self.ci_upper < 0)), dtype=bool
+    @property
+    def inference(self) -> InferenceReport:
+        """Describe what actually ran, including unsuccessful requests."""
+        p = self.provenance
+        states = np.unique(self.interval_status)
+        status = str(states[0]) if len(states) == 1 else "partial"
+        reason = p.diagnostics.get("reason")
+        if status in ("unavailable", "partial") and reason is None:
+            reason = "missing bounds or nonpositive standard error"
+        level = self.confidence_level or p.requested_level
+        method = p.interval_method
+        scope = (
+            None
+            if level is None
+            else ("simultaneous" if p.simultaneous else "pointwise")
         )
+        quantity = (
+            "level"
+            if self.derivative_order == 0
+            else f"slope per {'day' if self.axis.unit == 'days' else 'index unit'}"
+            if self.derivative_order == 1
+            else f"derivative of order {self.derivative_order} ({self.axis.unit})"
+        )
+        if p.uncertainty_method == "native":
+            target = f"posterior {quantity}"
+            assumptions = "Conditional on the fitted probability model."
+        elif p.uncertainty_method == "pipeline_bootstrap":
+            target = f"seasonally adjusted {quantity}"
+            assumptions = "Approximate. Each draw repeats decomposition and estimation."
+        elif p.uncertainty_method == "operator":
+            target = f"linear weights applied to the mean series ({quantity})"
+            assumptions = "Covariance is conditional. Smoothing bias can remain."
+        else:
+            target = f"expected fitted {quantity}"
+            assumptions = "Approximate. Smoothing bias can remain."
+        if level is None:
+            assumptions = "No interval requested."
+            target = f"fitted {quantity}"
+        elif status == "unavailable":
+            assumptions = "No usable interval. Zero exclusion is unknown."
+        elif method == "normal":
+            assumptions += " Assumes approximately normal sampling errors."
+        return InferenceReport(
+            status,
+            p.uncertainty_method,
+            p.noise,
+            target,
+            method,
+            scope,
+            level,
+            dict(p.diagnostics),
+            reason,
+            assumptions,
+        )
+
+    def summary(self) -> str:
+        """Render a compact report from the recorded method and results."""
+        info = self.inference
+        p = self.provenance
+        rows = [
+            f"{p.method} ({self.axis.n} observations)",
+            info.target,
+            f"Interval  {info.status}",
+        ]
+        if info.confidence_level is not None:
+            rows.append(f"Requested  {info.confidence_level:.2%} {info.scope}")
+            if p.uncertainty_method:
+                rows.append(f"Method  {p.uncertainty_method} ({info.interval_method})")
+        if info.reason:
+            rows.append(info.reason)
+        if p.noise:
+            rows.append(p.noise)
+        if p.bias_corrected:
+            rows.append("Pilot bias correction applied")
+        details = {**p.params, **info.diagnostics}
+        if "requested" in details:
+            details["bootstrap draws requested"] = details.pop("requested")
+        rows.extend(
+            f"{k.replace('_', ' ').capitalize()}  {v}"
+            for k, v in details.items()
+            if k != "reason"
+        )
+        return "\n".join([*rows, info.assumptions])
 
     def to_frame(self, source: pd.DataFrame | None = None) -> pd.DataFrame:
         """Render the estimate as a DataFrame.
@@ -221,7 +349,14 @@ class TrendEstimate:
             "simultaneous": self.provenance.simultaneous,
             "bias_corrected": self.provenance.bias_corrected,
             "noise_model": self.provenance.noise,
-            "significant_trend": self.significant,
+            "excludes_zero": self.excludes_zero,
+            "interval_status": self.interval_status,
+            "interval_method": self.provenance.interval_method,
+            "interval_reason": np.where(
+                self.interval_status == "unavailable",
+                np.asarray(self.inference.reason, dtype=object),
+                np.asarray(None, dtype=object),
+            ),
         }
         collisions = set(columns).intersection(self.provenance.params)
         if collisions:
@@ -291,6 +426,11 @@ class TrendEstimate:
             provenance=replace(
                 self.provenance,
                 uncertainty_method=uncertainty_method,
+                interval_method={
+                    "operator": "simulated_band" if simultaneous else "normal",
+                    "native": "posterior",
+                    "pipeline_bootstrap": "percentile",
+                }.get(uncertainty_method or "", self.provenance.interval_method),
                 noise=noise,
                 simultaneous=simultaneous,
             ),

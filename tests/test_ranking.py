@@ -27,7 +27,9 @@ EXPECTED_COLUMNS = [
     "trend_standard_error",
     "ci_lower",
     "ci_upper",
-    "significant",
+    "excludes_zero",
+    "interval_status",
+    "interval_method",
     "uncertainty_exact",
     "rank",
 ]
@@ -84,7 +86,7 @@ def test_missing_standard_errors_are_reported_as_missing():
     """Missing upstream uncertainty remains missing."""
     result = trending({"a": estimate_for(0.2, with_uncertainty=False)})
     assert np.isnan(result["trend_standard_error"].iloc[0])
-    assert not result["significant"].iloc[0]
+    assert pd.isna(result["excludes_zero"].iloc[0])
 
 
 def test_a_flat_series_is_not_called_significant():
@@ -93,12 +95,12 @@ def test_a_flat_series_is_not_called_significant():
     flat = SavitzkyGolay(window_length=21).fit(
         AXIS, y, derivative_order=1, with_uncertainty=True
     )
-    assert not trending({"flat": flat})["significant"].iloc[0]
+    assert not trending({"flat": flat})["excludes_zero"].iloc[0]
 
 
 def test_a_strong_trend_is_called_significant():
     """Calibration must not have been bought by never flagging anything."""
-    assert trending({"steep": estimate_for(1.0)})["significant"].iloc[0]
+    assert trending({"steep": estimate_for(1.0)})["excludes_zero"].iloc[0]
 
 
 @pytest.mark.parametrize("how", ["mean", "max", "median", "last"])
@@ -181,7 +183,7 @@ def test_zero_standard_error_is_not_called_significant():
     )
     row = trending({"exact_line": zero_error}, aggregation="last").iloc[0]
     assert row["trend_standard_error"] == 0.0
-    assert not row["significant"]
+    assert pd.isna(row["excludes_zero"])
 
 
 @pytest.mark.parametrize("aggregation", ["max", "median"])
@@ -191,7 +193,7 @@ def test_nonlinear_summaries_do_not_report_invalid_inference(aggregation):
     assert np.isnan(row["trend_standard_error"])
     assert np.isnan(row["ci_lower"])
     assert np.isnan(row["ci_upper"])
-    assert not row["significant"]
+    assert pd.isna(row["excludes_zero"])
 
 
 @pytest.mark.parametrize("half_life", [None, 0, -1, np.nan, np.inf, True])

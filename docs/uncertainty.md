@@ -136,6 +136,34 @@ that multiplier is 3.46 rather than 1.96. Bootstrap and native-posterior
 smoothers reject this option because they do not provide a validated
 whole-curve band.
 
+## Reading an inference report
+
+`estimate(smoother, df, with_uncertainty=True)` returns a structured fit.
+Use `fit.summary()` for a readable report or `fit.inference` for its fields.
+`status` is `partial` if only some rows have usable intervals. A row
+with a zero standard error has no zero-exclusion decision, even when
+the caller supplied a zero noise scale. The numerical bounds remain
+available. The report distinguishes supplied and estimated scales.
+
+For example, a robust LOESS fit can have `uncertainty_method="bootstrap"`
+and `interval_method="normal"`. The first describes how the spread was
+estimated. The second describes the calculation of the endpoints.
+The diagnostics distinguish requested, attempted, successful and failed
+refits. A warning about a failed draw means fewer draws contributed.
+When every refit fails, the call raises an exception.
+
+Supply `confidence_level` only when requesting an interval. Use
+`n_bootstrap` only for a bootstrap, and `random_state` only for
+resampling or simulated bands. A bootstrap uses 200 draws by default
+and the seasonal pipeline uses 100. A linear smoother can apply pilot
+bias correction even when you only request a point estimate.
+
+Ranking constructs a new normal interval for supported aggregates.
+`uncertainty_exact` describes propagation of the standard error, with
+no guarantee about coverage after ranking. In a SiZer sweep,
+`available` marks usable cells and the tabular sign is missing elsewhere.
+A simultaneous band applies within one scale.
+
 ## The columns
 
 Every estimator returns the same schema, whether or not it can support a standard
@@ -150,7 +178,10 @@ uncertainty_method             'operator' | 'native' | 'bootstrap' | None
 confidence_level                interval level, or NaN
 simultaneous                    whether this is a whole-curve band
 bias_corrected                  whether pilot-fit correction was applied
-significant_trend     False when no interval exists
+excludes_zero       nullable Boolean
+interval_status     available, unavailable or not_requested
+interval_reason     reason for an unavailable interval
+interval_method     normal, simulated_band, posterior, percentile or None
 ```
 
 `derivative_standard_error` of NaN with `uncertainty_method` of None is a deliberate, documented state.

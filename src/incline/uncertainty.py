@@ -29,7 +29,7 @@ smoother being evaluated.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -268,6 +268,7 @@ def residual_bootstrap(
     scale: npt.NDArray[np.float64] | float | None = None,
     *,
     normal_center: npt.NDArray[np.float64] | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> tuple[
     npt.NDArray[np.float64] | None,
     npt.NDArray[np.float64] | None,
@@ -299,6 +300,7 @@ def residual_bootstrap(
             from the series when None.
         normal_center: Original estimate for a normal interval using the
             bootstrap spread. Omit for bootstrap percentiles.
+        diagnostics: Collect the actual refit counts and failure reason.
 
     Returns:
         Tuple of (se, ci_lower, ci_upper), or (None, None, None) when the
@@ -307,6 +309,14 @@ def residual_bootstrap(
     Raises:
         RuntimeError: If every refit fails or returns the wrong shape.
     """
+    if diagnostics is not None:
+        diagnostics.update(
+            resampling="block" if block_size else "residual",
+            requested=n_bootstrap,
+            attempted=0,
+            successful=0,
+            failed=0,
+        )
     rng = np.random.default_rng(random_state)
 
     y = np.asarray(y, dtype=float)
@@ -316,6 +326,8 @@ def residual_bootstrap(
     residuals = y - fitted
     finite = np.isfinite(residuals)
     if not np.any(finite):
+        if diagnostics is not None:
+            diagnostics["reason"] = "no finite residuals"
         return None, None, None
     residuals = residuals[finite]
     residuals = residuals - residuals.mean()
@@ -342,6 +354,8 @@ def residual_bootstrap(
             "can be bootstrapped.",
             stacklevel=2,
         )
+        if diagnostics is not None:
+            diagnostics["reason"] = "no estimable noise level"
         return None, None, None
 
     # Standardize the residuals so that scaling by `target` below gives each
@@ -355,6 +369,8 @@ def residual_bootstrap(
             "Residuals have no variation, so no standard error can be bootstrapped.",
             stacklevel=2,
         )
+        if diagnostics is not None:
+            diagnostics["reason"] = "no residual variation"
         return None, None, None
     residuals = residuals / peak
     residuals = residuals / residuals.std()
@@ -376,6 +392,10 @@ def residual_bootstrap(
         else:
             failures += 1
 
+    if diagnostics is not None:
+        diagnostics.update(
+            attempted=n_bootstrap, successful=len(replicates), failed=failures
+        )
     if not replicates:
         message = "Every bootstrap replicate failed; no interval can be computed."
         raise RuntimeError(message) from first_failure
@@ -398,6 +418,7 @@ def parametric_bootstrap(
     random_state: int | np.random.Generator | None = None,
     *,
     normal_center: npt.NDArray[np.float64] | None = None,
+    diagnostics: dict[str, Any] | None = None,
 ) -> tuple[
     npt.NDArray[np.float64] | None,
     npt.NDArray[np.float64] | None,
@@ -420,6 +441,7 @@ def parametric_bootstrap(
         random_state: Seed or Generator.
         normal_center: Original estimate for a normal interval using the
             bootstrap spread. Omit for bootstrap percentiles.
+        diagnostics: Collect the actual refit counts and failure reason.
 
     Returns:
         Tuple of ``(standard_error, ci_lower, ci_upper)``.
@@ -427,6 +449,14 @@ def parametric_bootstrap(
     Raises:
         RuntimeError: If every refit fails or returns the wrong shape.
     """
+    if diagnostics is not None:
+        diagnostics.update(
+            resampling="gaussian",
+            requested=n_bootstrap,
+            attempted=0,
+            successful=0,
+            failed=0,
+        )
     fitted = np.asarray(fitted, dtype=np.float64)
     errors = noise.gaussian_draws(len(fitted), n_bootstrap, random_state)
     replicates: list[npt.NDArray[np.float64]] = []
@@ -445,6 +475,10 @@ def parametric_bootstrap(
         else:
             failures += 1
 
+    if diagnostics is not None:
+        diagnostics.update(
+            attempted=n_bootstrap, successful=len(replicates), failed=failures
+        )
     if not replicates:
         message = (
             "Every parametric bootstrap replicate failed; no interval can be computed."

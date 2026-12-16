@@ -169,7 +169,7 @@ def test_fit_without_se_leaves_uncertainty_honestly_empty(name):
     assert isinstance(estimate, TrendEstimate)
     assert estimate.standard_error is None
     assert estimate.has_uncertainty is False
-    assert not estimate.significant.any()
+    assert not estimate.excludes_zero.any()
     assert estimate.provenance.uncertainty_method is None
     assert estimate.confidence_level is None
 
@@ -179,7 +179,11 @@ def test_fit_with_se_labels_its_route(name):
     """Every smoother reports how it got its standard error."""
     smoother = build_for_test(name)
     estimate = smoother.fit(
-        AXIS, noisy(), derivative_order=1, with_uncertainty=True, n_bootstrap=40
+        AXIS,
+        noisy(),
+        derivative_order=1,
+        with_uncertainty=True,
+        n_bootstrap=40 if smoother.uses_bootstrap else None,
     )
     assert estimate.standard_error is not None
     assert np.all(estimate.standard_error[np.isfinite(estimate.standard_error)] >= 0)
@@ -652,11 +656,11 @@ def test_constant_series_has_zero_slope_and_claims_nothing(name):
             np.full(N, 3.0),
             derivative_order=1,
             with_uncertainty=True,
-            n_bootstrap=20,
+            n_bootstrap=20 if build_for_test(name).uses_bootstrap else None,
         )
     interior = estimate.derivative[10:-10]
     assert np.allclose(interior[np.isfinite(interior)], 0.0, atol=1e-6)
-    assert not estimate.significant.any()
+    assert not estimate.excludes_zero.any()
 
 
 @pytest.mark.parametrize("smoother", SMOOTHING_LINEAR)
@@ -986,8 +990,8 @@ def test_wider_confidence_gives_a_wider_interval(name):
         derivative_order=1,
         with_uncertainty=True,
         confidence_level=0.5,
-        n_bootstrap=40,
-        random_state=1,
+        n_bootstrap=40 if build_for_test(name).uses_bootstrap else None,
+        random_state=1 if build_for_test(name).uses_bootstrap else None,
     )
     wide = build_for_test(name).fit(
         AXIS,
@@ -995,8 +999,8 @@ def test_wider_confidence_gives_a_wider_interval(name):
         derivative_order=1,
         with_uncertainty=True,
         confidence_level=0.99,
-        n_bootstrap=40,
-        random_state=1,
+        n_bootstrap=40 if build_for_test(name).uses_bootstrap else None,
+        random_state=1 if build_for_test(name).uses_bootstrap else None,
     )
     assert np.nanmean(wide.ci_upper - wide.ci_lower) > np.nanmean(
         narrow.ci_upper - narrow.ci_lower

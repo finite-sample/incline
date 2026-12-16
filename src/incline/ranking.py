@@ -16,6 +16,8 @@ import numpy.typing as npt
 import pandas as pd
 from scipy.stats import norm, rankdata
 
+from .result import interval_decisions
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -137,7 +139,8 @@ def trending(
 
     Returns:
         One row per series with columns ``id``, ``trend``, ``trend_standard_error``,
-        ``ci_lower``, ``ci_upper``, ``significant``, ``uncertainty_exact``, ``rank``,
+        ``ci_lower``, ``ci_upper``, ``excludes_zero``, ``interval_status``,
+        ``interval_method``, ``uncertainty_exact``, ``rank``,
         sorted strongest first. The schema does not change when the input is
         empty.
 
@@ -198,7 +201,9 @@ def trending(
         "trend_standard_error",
         "ci_lower",
         "ci_upper",
-        "significant",
+        "excludes_zero",
+        "interval_status",
+        "interval_method",
         "uncertainty_exact",
         "rank",
     ]
@@ -232,12 +237,24 @@ def trending(
                 "trend_standard_error": summary.standard_error,
                 "ci_lower": lower,
                 "ci_upper": upper,
-                "significant": bool(has_error and (lower > 0 or upper < 0)),
+                "interval_status": "available"
+                if has_error
+                else (
+                    "not_requested"
+                    if estimate.inference.status == "not_requested"
+                    else "unavailable"
+                ),
+                "interval_method": "aggregate_normal" if has_error else None,
                 "uncertainty_exact": summary.exact,
             }
         )
 
     frame = pd.DataFrame(rows)
+    frame["excludes_zero"] = interval_decisions(
+        frame["ci_lower"].to_numpy(),
+        frame["ci_upper"].to_numpy(),
+        frame["trend_standard_error"].to_numpy(),
+    )
     # rankdata propagates NaN by default, so a single series whose window is
     # entirely non-finite -- easy with local-polynomial edge NaNs -- returned
     # NaN for *every* rank and left the sort in arbitrary order. Unrankable

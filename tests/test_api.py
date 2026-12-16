@@ -92,13 +92,14 @@ def test_uncertainty_is_opt_in(estimator):
     assert result["confidence_level"].isna().all()
     assert not result["simultaneous"].any()
     assert not result["bias_corrected"].any()
-    assert not result["significant_trend"].any()
+    assert result["excludes_zero"].isna().all()
+    assert result["interval_status"].eq("not_requested").all()
 
 
 @pytest.mark.parametrize("estimator", ESTIMATORS)
 def test_se_true_fills_in_the_uncertainty(estimator):
     """And with it, every uncertainty column is populated."""
-    result = estimator(frame(), with_uncertainty=True, n_bootstrap=30)
+    result = estimator(frame(), with_uncertainty=True)
     assert result["derivative_standard_error"].notna().any()
     assert result["derivative_ci_lower"].notna().any()
     assert result["uncertainty_method"].iloc[0] in {"operator", "bootstrap", "native"}
@@ -147,19 +148,22 @@ def test_wider_confidence_level_widens_the_interval(estimator):
     ignoring what the caller asked for.
     """
     data = frame(3)
+    simulation = (
+        {"n_bootstrap": 30, "random_state": 1}
+        if estimator in (api.loess_trend, api.smoothing_spline_trend, L1_ESTIMATOR)
+        else {}
+    )
     narrow = estimator(
         data,
         with_uncertainty=True,
         confidence_level=0.5,
-        n_bootstrap=30,
-        random_state=1,
+        **simulation,
     )
     wide = estimator(
         data,
         with_uncertainty=True,
         confidence_level=0.99,
-        n_bootstrap=30,
-        random_state=1,
+        **simulation,
     )
     narrow_width = (
         narrow["derivative_ci_upper"] - narrow["derivative_ci_lower"]
@@ -432,5 +436,5 @@ def test_loess_bootstrap_preserves_inference_across_units():
                 scaled[column] / unit, reference[column], atol=1e-10
             )
         np.testing.assert_array_equal(
-            scaled["significant_trend"], reference["significant_trend"]
+            scaled["excludes_zero"], reference["excludes_zero"]
         )

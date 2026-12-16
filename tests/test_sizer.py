@@ -188,7 +188,6 @@ def test_trend_with_sizer_uses_one_uncertainty_configuration():
         noise="ar1",
         simultaneous=False,
         confidence_level=0.9,
-        random_state=7,
     )
     expected = estimate(
         smoother,
@@ -197,7 +196,6 @@ def test_trend_with_sizer_uses_one_uncertainty_configuration():
         noise="ar1",
         simultaneous=False,
         confidence_level=0.9,
-        random_state=7,
     )
     np.testing.assert_allclose(
         result["derivative_standard_error"], expected.standard_error
@@ -220,6 +218,8 @@ def test_bootstrapped_sizer_is_reproducible_from_one_random_state():
     with pytest.warns(UserWarning, match="Residuals have no variation"):
         second = config.fit(series())
     assert np.isnan(first.standard_error[0]).all()
+    assert not first.available[0].any()
+    assert first.to_frame().significance.iloc[:N].isna().all()
     assert np.isfinite(first.standard_error[1]).all()
     assert np.any(first.standard_error[1] > 0)
     np.testing.assert_array_equal(first.standard_error, second.standard_error)

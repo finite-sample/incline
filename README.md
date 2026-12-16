@@ -28,14 +28,29 @@ result[
     [
         "derivative_value",
         "derivative_standard_error",
-        "significant_trend",
+        "excludes_zero",
         "uncertainty_method",
     ]
 ].head()
 ```
 
-`significant_trend` tells you where the data support saying the series is moving
-at all. `uncertainty_method` tells you how that was established.
+`excludes_zero` is true when the interval excludes zero, false when it
+contains zero, and missing when there is no usable interval. Check
+`interval_status` and `interval_reason` before filtering out missing rows.
+
+For a report about the fit, use the structured interface on the same data.
+
+```python
+from incline import Loess, estimate
+
+fit = estimate(Loess(), df, with_uncertainty=True, random_state=42)
+print(fit.summary())
+print(fit.inference.diagnostics)
+```
+
+The report separates the source of the standard error from the rule used
+to construct the interval. It records how many bootstrap refits succeeded
+and whether the noise scale was supplied or estimated.
 
 ## How uncertainty is computed
 

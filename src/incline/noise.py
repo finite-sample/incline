@@ -238,6 +238,7 @@ class NoiseFit:
         standard_deviation_vector: Per-point standard deviations, when the scale varies.
         scale_is_stated: Whether the scale came from the caller or from a
             plain scalar estimate. Decides whether the bootstrap adopts it.
+        phi_is_stated: Whether the caller supplied the AR(1) coefficient.
         structure: Covariance structure used to produce the fit.
     """
 
@@ -246,6 +247,7 @@ class NoiseFit:
     explicit: npt.NDArray[np.float64] | None = None
     standard_deviation_vector: npt.NDArray[np.float64] | None = None
     scale_is_stated: bool = False
+    phi_is_stated: bool = False
     structure: Literal["iid", "ar1", "heteroskedastic", "given"] = "iid"
 
     def __post_init__(self) -> None:
@@ -514,6 +516,7 @@ class AR1(NoiseModel):
             phi=phi_hat,
             scale_is_stated=self.standard_deviation is not None,
             structure="ar1",
+            phi_is_stated=self.phi is not None,
         )
 
 
@@ -574,7 +577,7 @@ class Heteroskedastic(NoiseModel):
         return NoiseFit(
             standard_deviation=float(np.mean(scale)),
             standard_deviation_vector=scale,
-            scale_is_stated=True,
+            scale_is_stated=self.standard_deviation is not None,
             structure="heteroskedastic",
         )
 

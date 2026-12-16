@@ -494,7 +494,7 @@ def trend_with_deseasonalization(
     time_column: str | None = None,
     method: str = "auto",
     period: int | None = None,
-    n_bootstrap: int = 100,
+    n_bootstrap: int | None = None,
     random_state: int | np.random.Generator | None = None,
     **fit_kwargs: Any,
 ) -> pd.DataFrame:
@@ -542,8 +542,10 @@ def trend_with_deseasonalization(
             computes pointwise intervals only.
         RuntimeError: If every pipeline-bootstrap refit fails.
     """
+    from dataclasses import replace
+
     from .api import estimate
-    from .smoothers import SmoothingSpline
+    from .smoothers import SmoothingSpline, resolve_interval
 
     requested_uncertainty = fit_kwargs.get("with_uncertainty", False)
     requested_simultaneous = fit_kwargs.get("simultaneous", False)
@@ -560,10 +562,20 @@ def trend_with_deseasonalization(
             "whole-curve bands"
         )
 
+    level, n_bootstrap = resolve_interval(
+        bool(requested_uncertainty),
+        True,
+        False,
+        fit_kwargs.get("confidence_level"),
+        n_bootstrap,
+        random_state,
+        100,
+    )
     decomposed = deseasonalize(df, value_column, method, period)
     chosen = smoother if smoother is not None else SmoothingSpline()
 
     point_kwargs = fit_kwargs.copy()
+    point_kwargs.pop("confidence_level", None)
     if uncertainty_flags_are_boolean and requested_uncertainty:
         point_kwargs["with_uncertainty"] = False
         point_kwargs["simultaneous"] = False
@@ -578,8 +590,6 @@ def trend_with_deseasonalization(
             working,
             value_column,
             time_column,
-            n_bootstrap=n_bootstrap,
-            random_state=random_state,
             **point_kwargs,
         )
 
@@ -587,6 +597,7 @@ def trend_with_deseasonalization(
     result = point.to_frame(df)
 
     if uncertainty_flags_are_boolean and requested_uncertainty:
+        diagnostics: dict[str, Any] = {}
         try:
             spread, lower, upper, noise_label = _bootstrap_pipeline(
                 df,
@@ -599,34 +610,29 @@ def trend_with_deseasonalization(
                 fit_kwargs,
                 n_bootstrap,
                 random_state,
-                float(fit_kwargs.get("confidence_level", 0.95)),
+                level,
+                diagnostics,
             )
         except RuntimeError as exc:
             raise RuntimeError(
                 "The seasonal pipeline bootstrap failed for every replicate; "
                 "no interval can be computed."
             ) from exc
-        result["noise_model"] = noise_label
+        point = replace(
+            point,
+            provenance=replace(
+                point.provenance,
+                diagnostics={**point.provenance.diagnostics, **diagnostics},
+                requested_level=level,
+                noise=noise_label,
+                interval_method="percentile",
+            ),
+        )
         if spread is not None:
-            result["derivative_standard_error"] = spread
-            result["derivative_ci_lower"] = lower
-            result["derivative_ci_upper"] = upper
-            result["uncertainty_method"] = "pipeline_bootstrap"
-            result["confidence_level"] = float(fit_kwargs.get("confidence_level", 0.95))
-            result["simultaneous"] = False
-            # Same rule as TrendEstimate.significant, including the positive-se
-            # requirement. Writing the comparison out again here dropped that
-            # guard, and on a series with no detected cycle -- where the
-            # decomposition residual is identically zero -- every replicate is
-            # the same, the spread is ~1e-17, and 100% of points came back
-            # flagged as trending.
-            usable = (
-                np.isfinite(lower)
-                & np.isfinite(upper)
-                & np.isfinite(spread)
-                & (spread > 0)
+            point = point.with_uncertainty(
+                spread, "pipeline_bootstrap", lower, upper, level, noise_label
             )
-            result["significant_trend"] = usable & ((lower > 0) | (upper < 0))
+        result = point.to_frame(df)
 
     for column in DECOMPOSITION_COLUMNS:
         result[column] = decomposed[column].to_numpy()
@@ -645,6 +651,7 @@ def _bootstrap_pipeline(
     n_bootstrap: int,
     random_state: int | np.random.Generator | None,
     confidence_level: float,
+    diagnostics: dict[str, Any],
 ) -> tuple[Any, Any, Any, str]:
     """Resample the fitted noise process and redo decomposition plus trend.
 
@@ -677,6 +684,7 @@ def _bootstrap_pipeline(
         for k, v in fit_kwargs.items()
         if k
         not in {
+            "confidence_level",
             "with_uncertainty",
             "n_bootstrap",
             "simultaneous",
@@ -699,8 +707,6 @@ def _bootstrap_pipeline(
             working,
             value_column,
             time_column,
-            n_bootstrap=n_bootstrap,
-            random_state=random_state,
             **inner_kwargs,
         ).derivative
 
@@ -727,6 +733,7 @@ def _bootstrap_pipeline(
             noise=noise_fit,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
+            diagnostics=diagnostics,
             random_state=random_state,
         )
     else:
@@ -741,6 +748,7 @@ def _bootstrap_pipeline(
             refit=refit,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
+            diagnostics=diagnostics,
             random_state=random_state,
             scale=scale,
         )

@@ -12,7 +12,7 @@ one before:
 3. **Coverage.** With bias eliminated by construction, a 95% interval must
    contain the true derivative 95% of the time. This is the property a standard
    error actually claims, and it is only cleanly testable because step 1 holds.
-4. **Size and power.** Under no trend, ``significant_trend`` must fire at about
+4. **Size and power.** Under no trend, ``excludes_zero`` must fire at about
    the nominal rate; under a real trend it must fire more often as the signal
    grows. The old SiZer spline branch flagged ~90% of pure noise, which is what
    a size failure looks like.
@@ -336,4 +336,4 @@ def test_gaussian_process_standard_error_is_not_absurd():
         & (truth <= result["derivative_ci_upper"])
     ).mean()
     assert 0.8 <= covered <= 1.0
-    assert result["significant_trend"].mean() > 0.5
+    assert result["excludes_zero"].mean() > 0.5

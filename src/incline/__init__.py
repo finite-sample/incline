@@ -15,7 +15,7 @@ uncertainty, and which machinery produces it is decided by what the smoother
 
 Every estimator returns the same columns -- ``derivative_value``,
 ``derivative_standard_error``, ``derivative_ci_lower``, ``derivative_ci_upper``,
-``uncertainty_method`` and ``significant_trend``. A NaN standard error paired with
+``uncertainty_method`` and ``excludes_zero``. A NaN standard error paired with
 ``uncertainty_method=None`` is a deliberate, documented state, never a missing column.
 
 Standard errors are opt-in via ``with_uncertainty=True`` because the exact
@@ -43,7 +43,7 @@ from .axis import TimeAxis
 from .noise import AR1, IID, Given, Heteroskedastic, NoiseModel, local_sigma
 from .process import GaussianProcess, StateSpace
 from .ranking import trending
-from .result import TrendEstimate
+from .result import InferenceReport, TrendEstimate
 from .seasonal import (
     Seasonality,
     deseasonalize,
@@ -78,6 +78,7 @@ __all__ = [
     "GaussianProcess",
     "Given",
     "Heteroskedastic",
+    "InferenceReport",
     "L1TrendFilter",
     "LocalPolynomial",
     "Loess",

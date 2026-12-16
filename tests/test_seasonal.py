@@ -551,7 +551,7 @@ def test_pure_noise_is_not_uniformly_significant():
         n_bootstrap=40,
         random_state=0,
     )
-    rate = float(result["significant_trend"].mean())
+    rate = float(result["excludes_zero"].mean())
     assert rate < 0.5, f"{rate:.0%} of a pure-noise series flagged as trending"
     assert float(result["derivative_standard_error"].median()) > 1e-6
 
@@ -572,4 +572,4 @@ def test_a_constant_series_reports_no_trend():
             n_bootstrap=20,
             random_state=0,
         )
-    assert not result["significant_trend"].any()
+    assert not result["excludes_zero"].any()

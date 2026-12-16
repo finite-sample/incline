@@ -102,5 +102,5 @@ def test_loess_bootstrap_centers_on_reported_fit(order, explicit):
     np.testing.assert_allclose(fit.derivative_ci_lower, fit.derivative_value - radius)
     np.testing.assert_allclose(fit.derivative_ci_upper, fit.derivative_value + radius)
     np.testing.assert_array_equal(
-        fit.significant_trend, fit.derivative_value.abs() > radius
+        fit.excludes_zero, fit.derivative_value.abs() > radius
     )

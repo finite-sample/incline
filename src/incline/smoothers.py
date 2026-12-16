@@ -91,6 +91,78 @@ def _validate_scale(scale: float) -> float:
     return float(scale)
 
 
+def resolve_interval(
+    requested: bool,
+    bootstrap: bool,
+    simultaneous: bool,
+    confidence_level: float | None,
+    n_bootstrap: int | None,
+    random_state: int | np.random.Generator | None,
+    default_draws: int = 200,
+) -> tuple[float, int]:
+    """Reject unused controls before filling defaults.
+
+    Args:
+        requested: Whether the caller wants uncertainty.
+        bootstrap: Whether this route refits simulated series.
+        simultaneous: Whether the route simulates a whole-curve band.
+        confidence_level: Explicit probability, if supplied.
+        n_bootstrap: Explicit draw count, if supplied.
+        random_state: Optional seed or generator.
+        default_draws: Draw count for this pipeline.
+
+    Returns:
+        Resolved confidence level and bootstrap count.
+
+    Raises:
+        ValueError: An option is invalid or cannot affect the requested fit.
+    """
+    if confidence_level is not None:
+        if not requested:
+            raise ValueError("confidence_level requires with_uncertainty=True")
+        if not _finite_number(confidence_level) or not 0 < confidence_level < 1:
+            raise ValueError(
+                "confidence_level must be finite and strictly between 0 and 1"
+            )
+    if n_bootstrap is not None:
+        if not _is_integer(n_bootstrap) or n_bootstrap < 2:
+            raise ValueError("n_bootstrap must be an integer of at least 2")
+        if not requested or not bootstrap:
+            raise ValueError("n_bootstrap requires bootstrap uncertainty")
+    if random_state is not None and not (requested and (bootstrap or simultaneous)):
+        raise ValueError("random_state requires a bootstrap or simulated band")
+    return (
+        0.95 if confidence_level is None else confidence_level,
+        default_draws if n_bootstrap is None else n_bootstrap,
+    )
+
+
+def _record_inputs(
+    estimate: TrendEstimate,
+    noise: NoiseFit | None,
+    random_state: int | np.random.Generator | None,
+) -> TrendEstimate:
+    """Preserve facts that cannot be recovered from the numerical output."""
+    details = dict(estimate.provenance.diagnostics)
+    if noise is not None:
+        if noise.structure == "ar1":
+            details["phi_source"] = "supplied" if noise.phi_is_stated else "estimated"
+        details["noise_scale"] = (
+            "supplied"
+            if noise.scale_is_stated or noise.explicit is not None
+            else "estimated"
+        )
+    if random_state is not None:
+        details["random_state"] = (
+            "generator"
+            if isinstance(random_state, np.random.Generator)
+            else int(random_state)
+        )
+    return replace(
+        estimate, provenance=replace(estimate.provenance, diagnostics=details)
+    )
+
+
 def _cache_bytes() -> int:
     """Total memory held by the operator cache."""
     return sum(a.nbytes + b.nbytes for a, b in _OPERATOR_CACHE.values())
@@ -146,6 +218,11 @@ class Smoother(ABC):
     # convolution filter cannot be applied to an irregular axis and produce a
     # correct per-time derivative; it scales everything by one median step.
     requires_regular_grid: ClassVar[bool] = False
+
+    @property
+    def uses_bootstrap(self) -> bool:
+        """Whether uncertainty requires bootstrap refits for this configuration."""
+        return not self.is_linear and not self.has_native_posterior
 
     @property
     def is_linear(self) -> bool:
@@ -325,7 +402,7 @@ class Smoother(ABC):
         Args:
             axis: The time axis.
             y: Observed values.
-            derivative_order: Derivative derivative_order.
+            derivative_order: Order of the derivative to estimate.
             confidence_level: Confidence level.
 
         Returns:
@@ -338,14 +415,15 @@ class Smoother(ABC):
         self,
         axis: TimeAxis,
         y: npt.NDArray[np.float64],
+        *,
         derivative_order: int = 1,
         with_uncertainty: bool = False,
         noise: NoiseModel | str | None = None,
         bias_correct: bool = False,
         simultaneous: bool = False,
-        confidence_level: float = 0.95,
+        confidence_level: float | None = None,
         pilot_scale: float | None = None,
-        n_bootstrap: int = 200,
+        n_bootstrap: int | None = None,
         random_state: int | np.random.Generator | None = None,
     ) -> TrendEstimate:
         """Estimate the trend and, optionally, its uncertainty.
@@ -353,7 +431,7 @@ class Smoother(ABC):
         Args:
             axis: The time axis.
             y: Observed values.
-            derivative_order: Derivative derivative_order.
+            derivative_order: Order of the derivative to estimate.
             with_uncertainty: Whether to compute standard errors. Off by default because
                 the exact route costs one smoother evaluation per observation.
             noise: Noise model instance, or ``'iid'``, ``'ar1'`, or
@@ -372,8 +450,8 @@ class Smoother(ABC):
             The estimate.
 
         Raises:
-            ValueError: If an argument is outside its domain, the derivative
-                derivative_order is unsupported, bias correction is requested for a
+            ValueError: If an argument is outside its domain, the requested
+                derivative order is unsupported, bias correction is requested for a
                 nonlinear smoother, or an uncertainty option is incompatible
                 with a native posterior.
         """
@@ -391,21 +469,14 @@ class Smoother(ABC):
         ):
             if not isinstance(value, (bool, np.bool_)):
                 raise ValueError(f"{name} must be boolean")
-        if (
-            isinstance(confidence_level, (bool, np.bool_))
-            or not isinstance(confidence_level, (int, float, np.integer, np.floating))
-            or not np.isfinite(confidence_level)
-            or not 0.0 < float(confidence_level) < 1.0
-        ):
-            raise ValueError(
-                "confidence_level must be finite and strictly between 0 and 1"
-            )
-        if (
-            isinstance(n_bootstrap, (bool, np.bool_))
-            or not isinstance(n_bootstrap, (int, np.integer))
-            or int(n_bootstrap) < 2
-        ):
-            raise ValueError("n_bootstrap must be an integer of at least 2")
+        confidence_level, n_bootstrap = resolve_interval(
+            with_uncertainty,
+            self.uses_bootstrap,
+            simultaneous,
+            confidence_level,
+            n_bootstrap,
+            random_state,
+        )
         if pilot_scale is not None and (
             not _finite_number(pilot_scale) or not 0.0 < pilot_scale <= 1.0
         ):
@@ -504,6 +575,7 @@ class Smoother(ABC):
             evaluation,
             noise_label=noise_label,
         )
+        estimate = _record_inputs(estimate, noise_fit, random_state)
         if not with_uncertainty:
             return estimate
 
@@ -601,6 +673,7 @@ class Smoother(ABC):
                 simultaneous,
             )
 
+        diagnostics = dict(estimate.provenance.diagnostics)
         standard_errors, lower, upper = self.bootstrap_uncertainty(
             estimate=estimate,
             axis=axis,
@@ -611,6 +684,16 @@ class Smoother(ABC):
             confidence_level=confidence_level,
             n_bootstrap=n_bootstrap,
             random_state=random_state,
+            diagnostics=diagnostics,
+        )
+        estimate = replace(
+            estimate,
+            provenance=replace(
+                estimate.provenance,
+                diagnostics=diagnostics,
+                interval_method="normal" if self._normal_bootstrap else "percentile",
+                requested_level=confidence_level,
+            ),
         )
         if standard_errors is None:
             return estimate
@@ -634,6 +717,7 @@ class Smoother(ABC):
         confidence_level: float,
         n_bootstrap: int,
         random_state: int | np.random.Generator | None,
+        diagnostics: dict[str, Any] | None = None,
     ) -> tuple[
         npt.NDArray[np.float64] | None,
         npt.NDArray[np.float64] | None,
@@ -651,6 +735,7 @@ class Smoother(ABC):
             confidence_level: Confidence level.
             n_bootstrap: Number of replicates.
             random_state: Seed or Generator.
+            diagnostics: Collect refit counts and unavailable reasons.
 
         Returns:
             Standard errors and pointwise interval bounds.
@@ -666,6 +751,7 @@ class Smoother(ABC):
                 confidence_level=confidence_level,
                 random_state=random_state,
                 normal_center=center,
+                diagnostics=diagnostics,
             )
         block = bootstrap_block_size(axis.n) if noise_fit.phi else None
         return residual_bootstrap(
@@ -677,6 +763,7 @@ class Smoother(ABC):
             block_size=block,
             random_state=random_state,
             normal_center=center,
+            diagnostics=diagnostics,
             scale=noise_fit.bootstrap_scale(axis.n),
         )
 
@@ -755,13 +842,17 @@ class Smoother(ABC):
             derivative=corrected @ y,
             derivative_order=derivative_order,
             provenance=Provenance(
-                method=self.name, bias_corrected=True, params=self.params()
+                method=self.name,
+                bias_corrected=True,
+                params=self.params(),
+                diagnostics={"pilot_scale": pilot_scale},
             ),
         )
         if not with_uncertainty:
             return estimate
 
         noise_fit = resolve_noise(noise).estimate(y, axis)
+        estimate = _record_inputs(estimate, noise_fit, random_state)
         noise_label = describe_noise_fit(noise_fit)
         standard_errors = np.sqrt(operator_variance(corrected, noise_fit))
         multiplier = (
@@ -890,7 +981,7 @@ class SavitzkyGolay(Smoother):
 
         Args:
             axis: The time axis.
-            derivative_order: Derivative derivative_order.
+            derivative_order: Order of the derivative to estimate.
             standard_deviation: Noise standard deviation.
 
         Returns:
@@ -1480,6 +1571,7 @@ class SmoothingSpline(Smoother):
         confidence_level: float,
         n_bootstrap: int,
         random_state: int | np.random.Generator | None,
+        diagnostics: dict[str, Any] | None = None,
     ) -> tuple[
         npt.NDArray[np.float64] | None,
         npt.NDArray[np.float64] | None,
@@ -1497,6 +1589,7 @@ class SmoothingSpline(Smoother):
                 confidence_level,
                 n_bootstrap,
                 random_state,
+                diagnostics,
             )
 
         def refit(values: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
@@ -1515,6 +1608,7 @@ class SmoothingSpline(Smoother):
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
             random_state=random_state,
+            diagnostics=diagnostics,
         )
 
     def with_scale(self, scale: float, axis: TimeAxis) -> Self:

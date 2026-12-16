@@ -113,7 +113,9 @@ def monte_carlo(
             else NoiseGenerator.ar1(n, phi, sigma, rng)
         )
         # A fresh stream per series also makes nested bootstrap studies repeatable.
-        options = {"random_state": rng, **fit_kwargs}
+        options = dict(fit_kwargs)
+        if smoother.uses_bootstrap or options.get("simultaneous"):
+            options.setdefault("random_state", rng)
         fitted = smoother.fit(
             axis, truth + noise, derivative_order=1, with_uncertainty=True, **options
         )
@@ -127,7 +129,7 @@ def monte_carlo(
             ),
             lower=float(fitted.ci_lower[point]) if has_interval else None,
             upper=float(fitted.ci_upper[point]) if has_interval else None,
-            rejected=bool(fitted.significant[point]),
+            rejected=bool(fitted.excludes_zero[point]),
         )
 
     return _run_study(replicate, truth=target, reps=reps, seed=seed)
