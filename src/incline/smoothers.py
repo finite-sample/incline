@@ -37,6 +37,7 @@ from scipy.signal import savgol_coeffs, savgol_filter
 from scipy.sparse import csc_matrix
 from statsmodels.nonparametric.smoothers_lowess import lowess
 
+from .curvature import slope_bounds, slope_interval
 from .noise import NoiseModel, describe_noise_fit, resolve_noise
 from .result import Provenance, TrendEstimate
 from .uncertainty import (
@@ -209,6 +210,7 @@ class Smoother(ABC):
     """
 
     name: ClassVar[str]
+    supports_curvature: ClassVar[bool] = False
     linear: ClassVar[bool] = False
     _normal_bootstrap: ClassVar[bool] = False
     has_native_posterior: ClassVar[bool] = False
@@ -420,6 +422,7 @@ class Smoother(ABC):
         with_uncertainty: bool = False,
         noise: NoiseModel | str | None = None,
         bias_correct: bool = False,
+        max_curvature: float | None = None,
         simultaneous: bool = False,
         confidence_level: float | None = None,
         pilot_scale: float | None = None,
@@ -438,6 +441,8 @@ class Smoother(ABC):
                 ``'heteroskedastic'``.
             bias_correct: Subtract an estimate of smoothing bias using a
                 less-smoothed pilot fit. Linear smoothers only.
+            max_curvature: Bound on absolute curvature per squared time unit for
+                pointwise local polynomial slope intervals.
             simultaneous: Return a band covering the whole curve at once
                 rather than pointwise intervals. Fixed linear smoothers only.
             confidence_level: Confidence level for intervals.
@@ -477,6 +482,18 @@ class Smoother(ABC):
             n_bootstrap,
             random_state,
         )
+        if max_curvature is not None:
+            if not _finite_number(max_curvature) or max_curvature < 0:
+                raise ValueError("max_curvature must be finite and nonnegative")
+            if not self.supports_curvature or derivative_order != 1:
+                raise ValueError(
+                    "max_curvature requires a local polynomial first derivative"
+                )
+            if not with_uncertainty or simultaneous or bias_correct:
+                raise ValueError(
+                    "max_curvature requires with_uncertainty=True, "
+                    "simultaneous=False and bias_correct=False"
+                )
         if pilot_scale is not None and (
             not _finite_number(pilot_scale) or not 0.0 < pilot_scale <= 1.0
         ):
@@ -590,6 +607,7 @@ class Smoother(ABC):
             confidence_level,
             n_bootstrap,
             random_state,
+            max_curvature,
         )
 
     def _assemble(
@@ -628,6 +646,7 @@ class Smoother(ABC):
         confidence_level: float,
         n_bootstrap: int,
         random_state: int | np.random.Generator | None,
+        max_curvature: float | None,
     ) -> TrendEstimate:
         """Compute uncertainty by whichever strategy this smoother supports."""
         native = self.native_posterior(axis, y, derivative_order, confidence_level)
@@ -654,6 +673,37 @@ class Smoother(ABC):
                 self.name,
             )
             standard_errors = np.sqrt(operator_variance(operator, noise_fit))
+            if max_curvature is not None:
+                bounds = slope_bounds(axis.x, operator, max_curvature)
+                lower, upper, critical = slope_interval(
+                    estimate.derivative, standard_errors, bounds, confidence_level
+                )
+                supplied = noise_fit.explicit is not None or (
+                    noise_fit.scale_is_stated
+                    and (noise_fit.structure != "ar1" or noise_fit.phi_is_stated)
+                )
+                fitted = estimate.with_uncertainty(
+                    standard_errors,
+                    "operator",
+                    lower,
+                    upper,
+                    confidence_level,
+                    noise_label,
+                )
+                return replace(
+                    fitted,
+                    bias_bound=bounds,
+                    critical_value=critical,
+                    provenance=replace(
+                        fitted.provenance,
+                        interval_method="bias_aware",
+                        diagnostics={
+                            **fitted.provenance.diagnostics,
+                            "max_curvature": max_curvature,
+                            "covariance": "supplied" if supplied else "estimated",
+                        },
+                    ),
+                )
             multiplier = None
             if simultaneous:
                 multiplier = simultaneous_critical_value(
@@ -1089,6 +1139,7 @@ class LocalPolynomial(Smoother):
     name: ClassVar[str] = "local_poly"
     linear: ClassVar[bool] = True
 
+    supports_curvature: ClassVar[bool] = True
     bandwidth: float = 0.2
     degree: int = 2
     kernel: str = "gaussian"
