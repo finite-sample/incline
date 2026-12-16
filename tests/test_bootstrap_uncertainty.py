@@ -562,10 +562,13 @@ def test_l1_regularization_bias_near_a_slope_change(reps):
         )
 
 
-def test_no_residual_variation_cannot_support_a_bootstrap():
+@pytest.mark.parametrize("offset", [0.0, 0.1])
+def test_no_residual_variation_cannot_support_a_bootstrap(offset):
     from incline.uncertainty import residual_bootstrap
 
-    y = np.arange(10.0)
+    y = np.full(30, offset)
     with pytest.warns(UserWarning, match="no variation"):
-        result = residual_bootstrap(y, y, lambda values: values, scale=1.0)
+        result = residual_bootstrap(
+            y, np.zeros_like(y), lambda values: values, scale=1.0
+        )
     assert result == (None, None, None)

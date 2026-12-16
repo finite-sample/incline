@@ -312,7 +312,7 @@ def residual_bootstrap(
     # Normalize before squaring so small measurement units cannot make a
     # positive spread look like zero or apply the noise scale twice.
     peak = float(np.max(np.abs(residuals)))
-    if peak == 0:
+    if np.all(residuals == residuals[0]):
         warnings.warn(
             "Residuals have no variation, so no standard error can be bootstrapped.",
             stacklevel=2,
