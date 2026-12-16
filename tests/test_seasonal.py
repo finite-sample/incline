@@ -194,7 +194,7 @@ def test_trend_with_deseasonalization_survives_an_unusable_period():
     """Regression: downstream indexing of 'deseasonalized' used to raise."""
     with pytest.warns(UserWarning, match="unusable"):
         result = trend_with_deseasonalization(
-            seasonal_series(), method="auto", period=999
+            seasonal_series(), method="auto", period=999, n_bootstrap=12, random_state=5
         )
     assert "derivative_value" in result.columns
     assert result["derivative_value"].notna().sum() > N // 2
@@ -209,7 +209,10 @@ def test_trend_with_deseasonalization_survives_an_unusable_period():
 )
 def test_trend_with_deseasonalization_has_one_schema(data):
     """Both paths emit derivative_value, never trend_derivative_value."""
-    result = trend_with_deseasonalization(data, SavitzkyGolay(window_length=21))
+    result = trend_with_deseasonalization(
+        data, SavitzkyGolay(window_length=21), random_state=17, n_bootstrap=20
+    )
+    assert result["derivative_standard_error"].gt(0).all()
     assert "derivative_value" in result.columns
     assert "trend_derivative_value" not in result.columns
     for column in DECOMPOSITION_COLUMNS:
@@ -221,7 +224,6 @@ def test_trend_with_deseasonalization_forwards_uncertainty_options():
     result = trend_with_deseasonalization(
         seasonal_series(),
         SavitzkyGolay(window_length=21),
-        with_uncertainty=True,
         n_bootstrap=30,
         random_state=1,
     )
@@ -238,7 +240,6 @@ def test_uncertainty_accounts_for_the_seasonal_fit_by_default():
     result = trend_with_deseasonalization(
         seasonal_series(),
         SavitzkyGolay(window_length=21),
-        with_uncertainty=True,
         n_bootstrap=30,
         random_state=1,
     )
@@ -251,7 +252,7 @@ def test_uncertainty_accounts_for_the_seasonal_fit_by_default():
 def test_no_bootstrap_cost_when_no_standard_error_is_asked_for():
     """The pipeline bootstrap is only paid for when it is wanted."""
     result = trend_with_deseasonalization(
-        seasonal_series(), SavitzkyGolay(window_length=21)
+        seasonal_series(), SavitzkyGolay(window_length=21), with_uncertainty=False
     )
     assert result["derivative_standard_error"].isna().all()
     assert result["uncertainty_method"].iloc[0] is None

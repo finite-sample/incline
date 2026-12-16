@@ -283,8 +283,10 @@ class TrendEstimate:
             target = f"seasonally adjusted {quantity}"
             assumptions = "Approximate. Each draw repeats decomposition and estimation."
         elif p.uncertainty_method == "operator":
-            target = f"linear weights applied to the mean series ({quantity})"
-            assumptions = "Covariance is conditional. Smoothing bias can remain."
+            target = f"{quantity} of the smoothed mean series"
+            assumptions = (
+                "Assumes the specified noise model. Smoothing bias can remain."
+            )
         else:
             target = f"expected fitted {quantity}"
             assumptions = "Approximate. Smoothing bias can remain."

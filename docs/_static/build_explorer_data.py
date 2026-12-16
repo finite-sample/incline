@@ -116,8 +116,9 @@ def panel(smoother, axis, y, supports_bias):
     fit_options = {
         "derivative_order": 1,
         "with_uncertainty": True,
-        "n_bootstrap": 60,
     }
+    if smoother.uses_bootstrap:
+        fit_options.update(n_bootstrap=60, random_state=RANDOM_STATE)
     if smoother.has_native_posterior:
         base = smoother.fit(axis, y, **fit_options)
         correlated = base
@@ -156,7 +157,7 @@ def panel(smoother, axis, y, supports_bias):
             derivative_order=1,
             with_uncertainty=True,
             noise=IID(),
-            bias_correct=True,
+            inference=sm.BiasCorrected(),
         )
         out["bias_corrected_derivative"] = _rounded(corrected.derivative, axis.n)
         out["bias_corrected_standard_error"] = _rounded(

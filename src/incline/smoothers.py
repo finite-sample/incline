@@ -92,6 +92,40 @@ def _validate_scale(scale: float) -> float:
     return float(scale)
 
 
+@dataclass(frozen=True, kw_only=True)
+class BiasCorrected:
+    """Estimate and subtract smoothing bias using a less smoothed pilot.
+
+    Attributes:
+        pilot_scale: Pilot scale in (0, 1]. Defaults to one third of the
+            smoothing scale, subject to a minimum of three observations.
+    """
+
+    pilot_scale: float | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the pilot scale."""
+        scale = self.pilot_scale
+        if scale is not None and (not _finite_number(scale) or not 0.0 < scale <= 1.0):
+            raise ValueError("pilot_scale must be finite and in (0, 1]")
+
+
+@dataclass(frozen=True, kw_only=True)
+class BiasAware:
+    """Allow for worst-case smoothing bias in a local polynomial slope interval.
+
+    Attributes:
+        max_curvature: Upper bound on absolute slope change per time unit.
+    """
+
+    max_curvature: float
+
+    def __post_init__(self) -> None:
+        """Validate the curvature limit."""
+        if not _finite_number(self.max_curvature) or self.max_curvature < 0:
+            raise ValueError("max_curvature must be finite and nonnegative")
+
+
 def resolve_interval(
     requested: bool,
     bootstrap: bool,
@@ -419,13 +453,11 @@ class Smoother(ABC):
         y: npt.NDArray[np.float64],
         *,
         derivative_order: int = 1,
-        with_uncertainty: bool = False,
+        with_uncertainty: bool = True,
         noise: NoiseModel | str | None = None,
-        bias_correct: bool = False,
-        max_curvature: float | None = None,
+        inference: BiasCorrected | BiasAware | None = None,
         simultaneous: bool = False,
         confidence_level: float | None = None,
-        pilot_scale: float | None = None,
         n_bootstrap: int | None = None,
         random_state: int | np.random.Generator | None = None,
     ) -> TrendEstimate:
@@ -435,19 +467,14 @@ class Smoother(ABC):
             axis: The time axis.
             y: Observed values.
             derivative_order: Order of the derivative to estimate.
-            with_uncertainty: Whether to compute standard errors. Off by default because
-                the exact route costs one smoother evaluation per observation.
+            with_uncertainty: Compute intervals by default. False skips inference.
             noise: Noise model instance, or ``'iid'``, ``'ar1'`, or
                 ``'heteroskedastic'``.
-            bias_correct: Subtract an estimate of smoothing bias using a
-                less-smoothed pilot fit. Linear smoothers only.
-            max_curvature: Bound on absolute curvature per squared time unit for
-                pointwise local polynomial slope intervals.
+            inference: BiasCorrected for pilot correction, BiasAware for a
+                curvature bound, or None for the estimator's usual intervals.
             simultaneous: Return a band covering the whole curve at once
                 rather than pointwise intervals. Fixed linear smoothers only.
             confidence_level: Confidence level for intervals.
-            pilot_scale: Scale of the pilot fit used for bias correction.
-                Defaults to a third of this smoother's scale.
             n_bootstrap: Replicates, for nonlinear smoothers.
             random_state: Seed or Generator.
 
@@ -455,6 +482,7 @@ class Smoother(ABC):
             The estimate.
 
         Raises:
+            TypeError: If inference is an unknown strategy.
             ValueError: If an argument is outside its domain, the requested
                 derivative order is unsupported, bias correction is requested for a
                 nonlinear smoother, or an uncertainty option is incompatible
@@ -469,7 +497,6 @@ class Smoother(ABC):
             raise ValueError("derivative_order must be a nonnegative integer")
         for name, value in (
             ("with_uncertainty", with_uncertainty),
-            ("bias_correct", bias_correct),
             ("simultaneous", simultaneous),
         ):
             if not isinstance(value, (bool, np.bool_)):
@@ -482,24 +509,19 @@ class Smoother(ABC):
             n_bootstrap,
             random_state,
         )
-        if max_curvature is not None:
-            if not _finite_number(max_curvature) or max_curvature < 0:
-                raise ValueError("max_curvature must be finite and nonnegative")
+        if inference is not None and not isinstance(
+            inference, (BiasCorrected, BiasAware)
+        ):
+            raise TypeError("inference must be None, BiasCorrected or BiasAware")
+        max_curvature = None
+        if isinstance(inference, BiasAware):
             if not self.supports_curvature or derivative_order != 1:
                 raise ValueError(
                     "max_curvature requires a local polynomial first derivative"
                 )
-            if not with_uncertainty or simultaneous or bias_correct:
-                raise ValueError(
-                    "max_curvature requires with_uncertainty=True, "
-                    "simultaneous=False and bias_correct=False"
-                )
-        if pilot_scale is not None and (
-            not _finite_number(pilot_scale) or not 0.0 < pilot_scale <= 1.0
-        ):
-            raise ValueError("pilot_scale must be finite and in (0, 1]")
-        if pilot_scale is not None and not bias_correct:
-            raise ValueError("pilot_scale requires bias_correct=True")
+            if not with_uncertainty or simultaneous:
+                raise ValueError("max_curvature requires pointwise intervals")
+            max_curvature = inference.max_curvature
         if simultaneous and not with_uncertainty:
             raise ValueError("simultaneous=True requires with_uncertainty=True")
         if derivative_order not in self.supported_orders:
@@ -559,7 +581,7 @@ class Smoother(ABC):
                 "simultaneous whole-curve bands"
             )
 
-        if bias_correct:
+        if isinstance(inference, BiasCorrected):
             return self._fit_bias_corrected(
                 axis,
                 y,
@@ -568,7 +590,7 @@ class Smoother(ABC):
                 noise,
                 simultaneous,
                 confidence_level,
-                pilot_scale,
+                inference.pilot_scale,
                 random_state,
             )
 

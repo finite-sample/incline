@@ -169,6 +169,7 @@ def _expected_derivative(name: str, reps: int, seed0: int) -> float:
             AXIS,
             SMOOTH + NoiseGenerator.white(N, SIGMA, rng),
             derivative_order=1,
+            with_uncertainty=False,
         )
         estimates[i] = fitted.derivative[POINT]
     return float(estimates.mean())
@@ -278,6 +279,7 @@ def given_covariance_expectations():
                 .fit(
                     GIVEN_AXIS,
                     GIVEN_TRUTH + error,
+                    with_uncertainty=False,
                 )
                 .derivative[GIVEN_POINT]
             )

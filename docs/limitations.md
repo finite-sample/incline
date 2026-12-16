@@ -29,7 +29,7 @@ bandwidth oversmooths the series it was given.
 Two ways to deal with it:
 
 - **Undersmooth.** A narrower bandwidth trades precision for a smaller bias.
-- **Correct it.** `bias_correct=True` estimates the bias with a less-smoothed
+- **Correct it.** `inference=BiasCorrected()` estimates the bias with a less-smoothed
   pilot fit and subtracts it. On the LOESS row above that moves coverage from
   0.089 to 0.941, at roughly five times the interval width.
 
@@ -136,7 +136,7 @@ misspecified IID negative control. The full gate repeats the study 400 times.
 This checks uncertainty calibration separately from smoothing bias and interval
 centering.
 
-That costs `n_bootstrap` decompositions, and is only paid when `with_uncertainty=True`. To
+This costs `n_bootstrap` decompositions by default. Use `with_uncertainty=False` to skip them. To
 skip it, compose the two steps yourself — which states the assumption instead of
 hiding it:
 

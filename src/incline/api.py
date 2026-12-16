@@ -21,6 +21,8 @@ from .axis import TimeAxis
 from .process import GaussianProcess, StateSpace
 from .smoothers import (
     SMOOTHERS,
+    BiasAware,
+    BiasCorrected,
     L1TrendFilter,
     LocalPolynomial,
     Loess,
@@ -58,13 +60,11 @@ def estimate(
     time_column: str | None = None,
     *,
     derivative_order: int = 1,
-    with_uncertainty: bool = False,
+    with_uncertainty: bool = True,
     noise: NoiseModel | str | None = None,
-    bias_correct: bool = False,
-    max_curvature: float | None = None,
+    inference: BiasCorrected | BiasAware | None = None,
     simultaneous: bool = False,
     confidence_level: float | None = None,
-    pilot_scale: float | None = None,
     n_bootstrap: int | None = None,
     random_state: int | np.random.Generator | None = None,
 ) -> TrendEstimate:
@@ -81,12 +81,10 @@ def estimate(
             ``'heteroskedastic'``. Used for uncertainty; an adaptive smoothing
             spline also uses it for the point fit. Rejected when the selected
             route cannot use it.
-        bias_correct: Subtract estimated smoothing bias. Linear smoothers only.
-        max_curvature: Bound on absolute curvature per squared time unit for
-            pointwise local polynomial slope intervals.
+        inference: BiasCorrected for pilot correction, BiasAware for a
+            curvature bound, or None for the estimator's usual intervals.
         simultaneous: Return a whole-curve band for a fixed linear smoother.
         confidence_level: Confidence level for intervals.
-        pilot_scale: Scale of the pilot fit used for bias correction.
         n_bootstrap: Replicates for nonlinear smoothers.
         random_state: Seed or Generator.
 
@@ -101,11 +99,9 @@ def estimate(
         derivative_order=derivative_order,
         with_uncertainty=with_uncertainty,
         noise=noise,
-        bias_correct=bias_correct,
-        max_curvature=max_curvature,
+        inference=inference,
         simultaneous=simultaneous,
         confidence_level=confidence_level,
-        pilot_scale=pilot_scale,
         n_bootstrap=n_bootstrap,
         random_state=random_state,
     )
@@ -369,10 +365,10 @@ def estimate_trend(
     df: pd.DataFrame,
     value_column: str = "value",
     time_column: str | None = None,
-    method: str = "smoothing_spline",
+    method: str = "local_poly",
     *,
     derivative_order: int = 1,
-    with_uncertainty: bool = False,
+    with_uncertainty: bool = True,
     **kwargs: Any,
 ) -> pd.DataFrame:
     """Estimate a trend with a registered smoother.

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from incline import Loess, estimate, estimate_trend, loess_trend
+from incline import BiasCorrected, Loess, estimate, estimate_trend, loess_trend
 
 DF = pd.DataFrame({"value": np.random.default_rng(41).normal(size=50)})
 
@@ -14,20 +14,20 @@ DF = pd.DataFrame({"value": np.random.default_rng(41).normal(size=50)})
 )
 def test_unused_controls(option):
     for call in [
-        lambda: estimate(Loess(), DF, **option),
-        lambda: loess_trend(DF, **option),
-        lambda: estimate_trend(DF, method="loess", **option),
+        lambda: estimate(Loess(), DF, with_uncertainty=False, **option),
+        lambda: loess_trend(DF, with_uncertainty=False, **option),
+        lambda: estimate_trend(DF, method="loess", with_uncertainty=False, **option),
     ]:
         with pytest.raises(ValueError, match=next(iter(option))):
             call()
 
 
 def test_report():
-    point = estimate(Loess(), DF)
+    point = estimate(Loess(), DF, with_uncertainty=False)
     assert point.inference.status == "not_requested"
     assert point.excludes_zero.isna().all()
     with pytest.warns(UserWarning, match="noise"):
-        flat = estimate(Loess(), DF * 0, with_uncertainty=True)
+        flat = estimate(Loess(), DF * 0)
     assert flat.inference.status == "unavailable"
     assert "noise" in flat.summary()
     assert flat.excludes_zero.isna().all()
@@ -95,7 +95,7 @@ def test_linear_controls_and_pilot():
         estimate(linear, DF, with_uncertainty=True, n_bootstrap=200)
     with pytest.raises(ValueError, match="random_state"):
         estimate(linear, DF, with_uncertainty=True, random_state=2)
-    fit = estimate(linear, DF, bias_correct=True)
+    fit = estimate(linear, DF, inference=BiasCorrected(), with_uncertainty=False)
     assert fit.inference.diagnostics["pilot_scale"] == pytest.approx(0.1)
     assert fit.inference.status == "not_requested"
 
@@ -128,3 +128,44 @@ def test_native_posterior_is_distinct_from_sampling_uncertainty():
     assert "posterior" in fit.inference.target
     with pytest.raises(ValueError, match="n_bootstrap"):
         estimate(StateSpace(), DF, with_uncertainty=True, n_bootstrap=12)
+
+
+@pytest.mark.parametrize("strategy", [True, "auto", {}, BiasCorrected])
+def test_unknown_strategies_never_fall_back(strategy):
+    with pytest.raises(TypeError, match="inference"):
+        estimate(Loess(), DF, inference=strategy)
+
+
+@pytest.mark.parametrize("scale", [0, -0.1, 1.1, np.nan, True])
+def test_invalid_pilot_scale(scale):
+    with pytest.raises(ValueError, match="pilot_scale"):
+        BiasCorrected(pilot_scale=scale)
+
+
+@pytest.mark.parametrize("key", ["bias_correct", "pilot_scale", "max_curvature"])
+def test_removed_keywords_rejected_everywhere(key):
+    from incline import LocalPolynomial, local_polynomial_trend
+
+    for call in (estimate_trend, local_polynomial_trend):
+        with pytest.raises(TypeError, match=key):
+            call(DF, **{key: 0.1})
+    with pytest.raises(TypeError, match=key):
+        estimate(LocalPolynomial(), DF, **{key: 0.1})
+
+
+def test_error_model_is_independent_of_strategy():
+    from incline import AR1, IID, BiasAware, LocalPolynomial
+
+    for strategy in (None, BiasCorrected(), BiasAware(max_curvature=0.02)):
+        iid = estimate(LocalPolynomial(), DF, inference=strategy, noise=IID(1.0))
+        ar = estimate(
+            LocalPolynomial(),
+            DF,
+            inference=strategy,
+            noise=AR1(phi=0.5, standard_deviation=1.0),
+        )
+        np.testing.assert_array_equal(ar.derivative, iid.derivative)
+        assert not np.allclose(ar.standard_error, iid.standard_error)
+        assert ar.inference.interval_method == iid.inference.interval_method
+        assert ar.inference.confidence_level == 0.95
+        assert ar.inference.scope == "pointwise"

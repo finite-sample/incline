@@ -2,22 +2,31 @@
 
 ## Unreleased
 
-- Add optional `max_curvature` for pointwise local polynomial slope intervals.
+- Add optional `inference=BiasAware(max_curvature=...)` for pointwise local polynomial slope intervals.
   Report the bias bound, critical value and covariance source. Estimated
-  covariance gives approximate coverage. Existing calls retain their results.
+  covariance gives approximate coverage.
 
 ### Breaking changes to inference
 
 | Previous use | Replacement |
 |---|---|
+| Point estimates only | Pass `with_uncertainty=False`. Intervals now run by default, including bootstrap refits where applicable |
+| `estimate_trend(df)` for the adaptive spline | Use `estimate_trend(df, method="smoothing_spline")`. The new default is `local_poly` |
+| `bias_correct=True` | `inference=BiasCorrected()` |
+| `bias_correct=True, pilot_scale=s` | `inference=BiasCorrected(pilot_scale=s)` |
+| `max_curvature=m` on the development branch | `inference=BiasAware(max_curvature=m)` |
 | `fit.significant`, `significant_trend` or ranking's `significant` | `fit.excludes_zero` or the nullable `excludes_zero` column |
 | Treat a missing interval as false | Check `interval_status` and `interval_reason` for trend rows |
 | Pass shared fit controls positionally | Use keywords beginning with `derivative_order` |
 | Supply bootstrap counts or seeds to every fit | Pass only controls the selected route uses |
 
 Use `fit.summary()` and `fit.inference` to inspect interval construction,
-the target, noise assumptions and refit counts. The default numerical
-procedures are unchanged by this reporting update.
+the target, noise assumptions and refit counts. Import both strategies
+from `incline`.
+
+- When no seasonal cycle is found, the seasonal bootstrap now uses the
+  fitted trend to calculate residuals. Previously it subtracted each
+  observation from itself and could return unavailable intervals.
 
 
 - Center robust LOESS intervals on the reported estimate. Using percentiles

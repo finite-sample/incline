@@ -5,8 +5,8 @@ exports.
 
 ## Estimating a trend
 
-The functional surface. Each builds a smoother, fits it, and returns a
-DataFrame carrying the columns described in [Uncertainty](uncertainty.md).
+`estimate` returns a structured fit. The other functions return a DataFrame
+with the columns described in [Uncertainty](uncertainty.md).
 
 ```{eval-rst}
 .. currentmodule:: incline
@@ -32,8 +32,9 @@ DataFrame carrying the columns described in [Uncertainty](uncertainty.md).
 The objects behind those functions. Use these directly when you want to hand
 one to `SiZer`, to `trend_with_deseasonalization`, or to `estimate`.
 
-Whether a smoother is *linear* decides how its uncertainty is computed: linear
-smoothers get an exact operator variance, the rest are bootstrapped.
+Whether a smoother is *linear* decides how its uncertainty is computed: fixed linear
+smoothers propagate the noise covariance, probability models supply posterior
+intervals, and other methods use bootstrap refits.
 
 ```{eval-rst}
 .. autosummary::
@@ -56,6 +57,19 @@ smoothers get an exact operator variance, the rest are bootstrapped.
 name to class. `build(name, **kwargs)` constructs from it, and
 `estimate_trend(method=...)` dispatches through it, so a newly registered
 smoother is reachable everywhere without editing a dispatch table.
+
+## Optional inference strategies
+
+Pass one of these as `inference=` to change how smoothing bias is handled.
+
+```{eval-rst}
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   BiasCorrected
+   BiasAware
+```
 
 ## Noise models
 

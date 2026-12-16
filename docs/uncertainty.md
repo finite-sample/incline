@@ -32,6 +32,26 @@ The declaration is enforced. A smoother that claims to be linear has its operato
 checked against its own output before any exact standard error is issued, so a
 wrong claim raises rather than quietly producing wrong inference.
 
+## Choosing what to report
+
+With `estimate(LocalPolynomial(), df)`, the default is a 95% pointwise
+interval for the slope of the smoothed mean series. Use `confidence_level=0.90`
+for 90% or `simultaneous=True` for a band across the grid with a fixed linear
+smoother. Use `noise="ar1"` if successive errors follow a first-order
+autoregression. This changes the error model independently of the bias options.
+
+Two optional strategies address different questions.
+
+- `inference=BiasCorrected()` estimates smoothing bias from a less smoothed
+  pilot and subtracts it from the estimate. Its standard error accounts
+  for that subtraction. This requires a linear smoother with a smoothing
+  scale. Use `BiasCorrected(pilot_scale=0.1)` to specify the pilot scale.
+- `inference=BiasAware(max_curvature=...)` keeps the point estimate and
+  allows for a specified amount of bias in the interval. See below.
+
+Import the strategy from `incline`. Use only one per fit. Pilot correction
+can also be used with `with_uncertainty=False` because it changes the slope.
+
 ## A curvature limit for the underlying slope
 
 Suppose you measure support in percentage points each day. Setting
@@ -50,7 +70,7 @@ because we generate the observations ourselves.
 ```python
 import numpy as np
 import pandas as pd
-from incline import IID, LocalPolynomial, estimate
+from incline import IID, BiasAware, LocalPolynomial, estimate
 
 x = np.arange(21.0) - 10
 rng = np.random.default_rng(739)
@@ -61,9 +81,8 @@ for limit in (0.0, 0.1, 0.3, 0.6):
     fit = estimate(
         model,
         data,
-        with_uncertainty=True,
         noise=IID(standard_deviation=1.0),
-        max_curvature=limit,
+        inference=BiasAware(max_curvature=limit),
     )
     print(limit, fit.bias_bound[10], fit.ci_lower[10], fit.ci_upper[10])
 ```
@@ -121,12 +140,11 @@ normal interval.
 Inspect `fit.summary()`, `fit.bias_bound` and `fit.critical_value`.
 The DataFrame adds `bias_bound`, `critical_value`, `max_curvature` and
 `covariance_source`. The interval method is `bias_aware`. The option
-requires `with_uncertainty=True` and cannot be combined with
-`bias_correct=True` or `simultaneous=True`.
+requires pointwise intervals and excludes pilot correction.
 
 ## Robust LOESS intervals
 
-For `loess_trend(..., with_uncertainty=True)` with the default
+For `loess_trend(...)` with the default
 `robust=True`, the bootstrap estimates the standard error. The pointwise
 interval extends a normal critical value times that standard error on each
 side of the original estimate. At 95% the multiplier is about 1.96.
@@ -173,7 +191,7 @@ replicates on a known trend:
 
 The variance is right in every row. The last column collapses only where the
 bandwidth oversmooths — the interval is correctly sized and centered in the wrong
-place. `bias_correct=True` re-centers it, at roughly five times the width; on the
+place. `inference=BiasCorrected()` re-centers it, at roughly five times the width; on the
 LOESS row that moves coverage from 0.089 to 0.941.
 
 **It assumes independent noise unless told otherwise.** Under AR(1) errors with
@@ -183,7 +201,7 @@ size**. Pass `noise='ar1'`:
 ```python
 from incline import sgolay_trend
 
-result = sgolay_trend(df, with_uncertainty=True, noise="ar1")
+result = sgolay_trend(df, noise="ar1")
 ```
 
 `noise` is an estimation option, not a label. Without
@@ -230,7 +248,7 @@ whole-curve band.
 
 ## Reading an inference report
 
-`estimate(smoother, df, with_uncertainty=True)` returns a structured fit.
+`estimate(smoother, df)` returns a structured fit.
 Use `fit.summary()` for a readable report or `fit.inference` for its fields.
 `status` is `partial` if only some rows have usable intervals. A row
 with a zero standard error has no zero-exclusion decision, even when
@@ -273,11 +291,10 @@ bias_corrected                  whether pilot-fit correction was applied
 excludes_zero       nullable Boolean
 interval_status     available, unavailable or not_requested
 interval_reason     reason for an unavailable interval
-interval_method     normal, simulated_band, posterior, percentile or None
+interval_method     bias_aware, normal, simulated_band, posterior, percentile or None
 ```
 
 `derivative_standard_error` of NaN with `uncertainty_method` of None is a deliberate, documented state.
 It is never a missing column, so downstream code can always index it.
 
-Standard errors are opt-in via `with_uncertainty=True`: the exact route costs one smoother
-evaluation per observation, and that should be a choice rather than a surprise.
+Pass `with_uncertainty=False` to skip uncertainty calculations and any bootstrap refits.
