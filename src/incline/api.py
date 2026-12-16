@@ -12,6 +12,7 @@ question of uncertainty.
 from __future__ import annotations
 
 import dataclasses
+import inspect
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -55,14 +56,15 @@ def estimate(
     df: pd.DataFrame,
     value_column: str = "value",
     time_column: str | None = None,
+    *,
     derivative_order: int = 1,
     with_uncertainty: bool = False,
     noise: NoiseModel | str | None = None,
     bias_correct: bool = False,
     simultaneous: bool = False,
-    confidence_level: float = 0.95,
+    confidence_level: float | None = None,
     pilot_scale: float | None = None,
-    n_bootstrap: int = 200,
+    n_bootstrap: int | None = None,
     random_state: int | np.random.Generator | None = None,
 ) -> TrendEstimate:
     """Run a smoother over a DataFrame and return the structured estimate.
@@ -364,6 +366,7 @@ def estimate_trend(
     value_column: str = "value",
     time_column: str | None = None,
     method: str = "smoothing_spline",
+    *,
     derivative_order: int = 1,
     with_uncertainty: bool = False,
     **kwargs: Any,
@@ -405,15 +408,9 @@ def estimate_trend(
         for f in dataclasses.fields(smoother_class)  # pyright: ignore[reportArgumentType]
     }
     fit_options = {
-        "derivative_order",
-        "with_uncertainty",
-        "noise",
-        "bias_correct",
-        "simultaneous",
-        "confidence_level",
-        "pilot_scale",
-        "n_bootstrap",
-        "random_state",
+        key
+        for key, option in inspect.signature(estimate).parameters.items()
+        if option.kind == inspect.Parameter.KEYWORD_ONLY
     }
     unknown = set(kwargs) - constructor_fields - fit_options
     if unknown:
