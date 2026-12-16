@@ -32,6 +32,38 @@ The declaration is enforced. A smoother that claims to be linear has its operato
 checked against its own output before any exact standard error is issued, so a
 wrong claim raises rather than quietly producing wrong inference.
 
+## Robust LOESS intervals
+
+For `loess_trend(..., with_uncertainty=True)` with the default
+`robust=True`, the bootstrap estimates the standard error. The pointwise
+interval extends a normal critical value times that standard error on each
+side of the original estimate. At 95% the multiplier is about 1.96.
+This approximation assumes a roughly normal sampling distribution and
+a reliable standard error. It can miss more often than the requested level.
+
+Why center on the original estimate? Each bootstrap refit smooths an
+already smoothed signal. On a bend, this second pass can shift the entire
+distribution of refitted slopes. Taking percentiles of those slopes can
+put both bounds far from the intended target.
+
+In `tests/test_loess_coverage.py`, each series has 50 observations with
+independent standard Gaussian noise. We evaluate the slope at position
+25 (counting from zero), using a span of 0.3 and 100 bootstrap refits.
+Let x be the position relative to that point. The deep test uses 400
+series per signal and estimates the expected wave slope separately from
+4,000 independent point fits.
+
+| Signal | Underlying slope | Mean slope target | Hits for mean target | Hits for underlying slope |
+|---|---:|---:|---:|---:|
+| Line, 0.2x | 0.200 | 0.200 | 367/400 | 367/400 |
+| Wave, 2 sin(πx/8) | 0.785 | about 0.389 | 371/400 | 1/400 |
+
+The wave changes quickly relative to the smoothing window. Centering fixes
+the extra shift from refitting. The initial smoothing bias remains. Check
+whether the estimated slope changes materially over plausible spans before
+interpreting a significance flag. These pointwise results do not establish
+coverage after selecting a span from the data.
+
 ## Two things a standard error does not tell you
 
 **It is about the smooth, not the truth.** Every smoother estimates the derivative
@@ -45,7 +77,7 @@ replicates on a known trend:
 | Naive differencing | 1.001 | 0.949 | 0.949 |
 | Local polynomial, bw 0.15 | 1.008 | 0.947 | **0.043** |
 | Smoothing spline, λ=5·10⁴ | 1.018 | 0.952 | **0.056** |
-| LOESS, span 0.3 | 1.026 | 0.952 | **0.089** |
+| LOESS, span 0.3, `robust=False` | 1.026 | 0.952 | **0.089** |
 
 The variance is right in every row. The last column collapses only where the
 bandwidth oversmooths — the interval is correctly sized and centered in the wrong

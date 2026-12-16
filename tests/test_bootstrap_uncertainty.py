@@ -310,7 +310,7 @@ def test_given_covariance_interval_covers_the_estimators_expectation(
     given_covariance_studies,
     given_covariance_expectations,
 ):
-    """The percentile interval must cover its independently estimated target."""
+    """The interval must cover its independently estimated target."""
     _, _, lower, upper = given_covariance_studies(name, reps)
     target = given_covariance_expectations(name, reps)
     rate = float(np.mean((lower <= target) & (target <= upper)))
@@ -572,3 +572,32 @@ def test_no_residual_variation_cannot_support_a_bootstrap(offset):
             y, np.zeros_like(y), lambda values: values, scale=1.0
         )
     assert result == (None, None, None)
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_default_bootstrap_preserves_percentiles(explicit):
+    """An asymmetric draw distribution distinguishes percentiles from normal bounds."""
+    from incline.noise import IID
+    from incline.uncertainty import parametric_bootstrap, residual_bootstrap
+
+    draws = []
+
+    def refit(y):
+        draws.append(y**2)
+        return draws[-1]
+
+    options = {
+        "fitted": np.zeros(N),
+        "refit": refit,
+        "confidence_level": 0.8,
+        "random_state": 42,
+        "n_bootstrap": 50,
+    }
+    if explicit:
+        result = parametric_bootstrap(noise=IID(1.0).estimate(SMOOTH, AXIS), **options)
+    else:
+        result = residual_bootstrap(y=SMOOTH, scale=1.0, **options)
+    se, lower, upper = result
+    np.testing.assert_allclose(se, np.std(draws, axis=0))
+    np.testing.assert_allclose(lower, np.quantile(draws, 0.1, axis=0))
+    np.testing.assert_allclose(upper, np.quantile(draws, 0.9, axis=0))

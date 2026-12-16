@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Center robust LOESS intervals on the reported estimate. Using percentiles
+  of the refits could smooth a bend twice and move the entire interval.
+  The bootstrap still estimates the standard error. Bounds and significance
+  flags can change. The normal approximation can still undercover.
+
 - Standardize residuals even for very small measurement units. Previously
   the residual bootstrap could apply the noise scale twice, making standard
   errors too small and reporting spurious trends. Constant residuals now

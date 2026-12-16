@@ -14,6 +14,8 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from .uncertainty import normal_interval
+
 if TYPE_CHECKING:
     from .axis import TimeAxis
 
@@ -273,14 +275,12 @@ class TrendEstimate:
         """
         from dataclasses import replace
 
-        from scipy.stats import norm
-
         if (ci_lower is None) != (ci_upper is None):
             raise ValueError("ci_lower and ci_upper must be supplied together")
         if standard_error is not None and ci_lower is None:
-            z = float(norm.ppf(1 - (1 - confidence_level) / 2))
-            ci_lower = self.derivative - z * standard_error
-            ci_upper = self.derivative + z * standard_error
+            ci_lower, ci_upper = normal_interval(
+                self.derivative, standard_error, confidence_level
+            )
 
         return replace(
             self,

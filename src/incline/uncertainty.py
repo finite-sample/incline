@@ -218,6 +218,45 @@ def simultaneous_critical_value(
     return float(np.quantile(maxima, confidence_level))
 
 
+def normal_interval(
+    center: npt.NDArray[np.float64],
+    standard_error: npt.NDArray[np.float64],
+    confidence_level: float,
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Compute pointwise normal bounds.
+
+    Args:
+        center: Original estimates.
+        standard_error: Sampling standard deviations.
+        confidence_level: Central probability.
+
+    Returns:
+        Lower and upper bounds.
+    """
+    from scipy.stats import norm
+
+    radius = norm.isf((1 - confidence_level) / 2) * standard_error
+    return center - radius, center + radius
+
+
+def _bootstrap_summary(
+    replicates: list[npt.NDArray[np.float64]],
+    confidence_level: float,
+    normal_center: npt.NDArray[np.float64] | None,
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Use the same interval rule for residual and Gaussian refits."""
+    draws = np.asarray(replicates)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        se = np.nanstd(draws, axis=0)
+        if normal_center is not None:
+            lower, upper = normal_interval(normal_center, se, confidence_level)
+        else:
+            tail = 100 * (1 - confidence_level) / 2
+            lower, upper = np.nanpercentile(draws, [tail, 100 - tail], axis=0)
+    return se, lower, upper
+
+
 def residual_bootstrap(
     y: npt.NDArray[np.float64],
     fitted: npt.NDArray[np.float64],
@@ -227,6 +266,8 @@ def residual_bootstrap(
     block_size: int | None = None,
     random_state: int | np.random.Generator | None = None,
     scale: npt.NDArray[np.float64] | float | None = None,
+    *,
+    normal_center: npt.NDArray[np.float64] | None = None,
 ) -> tuple[
     npt.NDArray[np.float64] | None,
     npt.NDArray[np.float64] | None,
@@ -244,23 +285,20 @@ def residual_bootstrap(
     Residuals are rescaled to a difference-based noise estimate before
     resampling; see the module docstring.
 
-    Percentile intervals are returned rather than pivotal ones: refitting a
-    smoother to already-smooth fitted values shifts the bootstrap distribution
-    slightly, and the pivotal reflection doubles that shift (measured coverage
-    0.534 against the percentile interval's 0.975).
-
     Args:
         y: Observed values.
         fitted: Smoothed values from the estimator on the original data.
         refit: Maps a resampled response to a derivative estimate.
         n_bootstrap: Number of replicates.
-        confidence_level: Confidence level for the percentile interval.
+        confidence_level: Confidence level for the interval.
         block_size: When set, residuals are resampled in contiguous blocks of
             this length, preserving short-range dependence.
         random_state: Seed or Generator.
         scale: Noise standard deviation to resample at, either one value or one
             per observation. Comes from the caller's noise model; estimated
             from the series when None.
+        normal_center: Original estimate for a normal interval using the
+            bootstrap spread. Omit for bootstrap percentiles.
 
     Returns:
         Tuple of (se, ci_lower, ci_upper), or (None, None, None) when the
@@ -348,15 +386,7 @@ def residual_bootstrap(
             stacklevel=2,
         )
 
-    draws = np.asarray(replicates)
-    alpha = 1 - confidence_level
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-        se = np.nanstd(draws, axis=0)
-        lower = np.nanpercentile(draws, 100 * alpha / 2, axis=0)
-        upper = np.nanpercentile(draws, 100 * (1 - alpha / 2), axis=0)
-
-    return se, lower, upper
+    return _bootstrap_summary(replicates, confidence_level, normal_center)
 
 
 def parametric_bootstrap(
@@ -366,6 +396,8 @@ def parametric_bootstrap(
     n_bootstrap: int = 200,
     confidence_level: float = 0.95,
     random_state: int | np.random.Generator | None = None,
+    *,
+    normal_center: npt.NDArray[np.float64] | None = None,
 ) -> tuple[
     npt.NDArray[np.float64] | None,
     npt.NDArray[np.float64] | None,
@@ -384,8 +416,10 @@ def parametric_bootstrap(
         refit: Maps a simulated response to a derivative estimate.
         noise: Fitted covariance model to simulate from.
         n_bootstrap: Number of replicates.
-        confidence_level: Confidence level for the percentile interval.
+        confidence_level: Confidence level for the interval.
         random_state: Seed or Generator.
+        normal_center: Original estimate for a normal interval using the
+            bootstrap spread. Omit for bootstrap percentiles.
 
     Returns:
         Tuple of ``(standard_error, ci_lower, ci_upper)``.
@@ -422,14 +456,7 @@ def parametric_bootstrap(
             stacklevel=2,
         )
 
-    draws = np.asarray(replicates)
-    alpha = 1.0 - confidence_level
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-        standard_error = np.nanstd(draws, axis=0)
-        lower = np.nanpercentile(draws, 100 * alpha / 2, axis=0)
-        upper = np.nanpercentile(draws, 100 * (1 - alpha / 2), axis=0)
-    return standard_error, lower, upper
+    return _bootstrap_summary(replicates, confidence_level, normal_center)
 
 
 def _draw_residuals(
