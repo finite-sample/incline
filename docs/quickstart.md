@@ -34,7 +34,7 @@ result[
         "derivative_standard_error",
         "derivative_ci_lower",
         "derivative_ci_upper",
-        "significant_trend",
+        "excludes_zero",
         "uncertainty_method",
     ]
 ].head()
@@ -43,8 +43,10 @@ result[
 It is opt-in because the exact route costs one smoother evaluation per
 observation, and that should be a decision rather than a surprise.
 
-`significant_trend` is True where the interval excludes zero — where the data
-support saying the series is moving at all.
+`excludes_zero` is a nullable Boolean. A missing value means that no
+usable interval was available. Inspect `interval_status` before counting
+the fraction of intervals that exclude zero. A posterior interval and a
+frequentist confidence interval have different interpretations.
 
 ## The output columns
 
@@ -62,7 +64,10 @@ Every estimator returns the same columns, whichever method produced them:
 | `confidence_level` | Interval confidence level, or NaN |
 | `simultaneous` | Whether the interval covers the whole curve at once |
 | `bias_corrected` | Whether pilot-fit bias correction was applied |
-| `significant_trend` | Whether the interval excludes zero |
+| `interval_status` | available, unavailable or not_requested |
+| `interval_method` | How the endpoints were constructed |
+| `interval_reason` | Why an interval is unavailable |
+| `excludes_zero` | Whether a usable interval excludes zero, missing otherwise |
 
 A NaN standard error paired with `uncertainty_method` of None is a deliberate, documented
 state — never a missing column — so downstream code can always index it.
@@ -153,7 +158,7 @@ estimates = {
 }
 
 ranked = trending(estimates, window_length=5, aggregation="mean")
-ranked[["id", "trend", "trend_standard_error", "significant", "rank"]]
+ranked[["id", "trend", "trend_standard_error", "excludes_zero", "rank"]]
 ```
 
 Standard errors computed upstream are carried through, so the ranking can tell

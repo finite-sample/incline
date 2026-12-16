@@ -196,7 +196,7 @@ for label, smoother in methods.items():
         "method": label,
         "uncertainty_method": result.provenance.uncertainty_method,
         "median se": float(np.nanmedian(result.standard_error)),
-        "share significant": float(result.significant.mean()),
+        "share significant": float(result.excludes_zero.mean()),
     })
 
 ax.plot(t, true_slope, "--", color="0.3", lw=2, label="truth")
@@ -247,9 +247,9 @@ ax.legend(frameon=False)
 plt.tight_layout()
 
 print("points called significant, assuming independence:",
-      int(independent["significant_trend"].sum()))
+      int(independent["excludes_zero"].sum()))
 print("points called significant, modeling AR(1):      ",
-      int(modeled["significant_trend"].sum()))
+      int(modeled["excludes_zero"].sum()))
 ```
 
 The series has no trend beyond a slope of 0.01 per day. The gap between those

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Breaking changes to inference
+
+| Previous use | Replacement |
+|---|---|
+| `fit.significant`, `significant_trend` or ranking's `significant` | `fit.excludes_zero` or the nullable `excludes_zero` column |
+| Treat a missing interval as false | Check `interval_status` and `interval_reason` for trend rows |
+| Pass shared fit controls positionally | Use keywords beginning with `derivative_order` |
+| Supply bootstrap counts or seeds to every fit | Pass only controls the selected route uses |
+
+Use `fit.summary()` and `fit.inference` to inspect interval construction,
+the target, noise assumptions and refit counts. The default numerical
+procedures are unchanged by this reporting update.
+
+
 - Center robust LOESS intervals on the reported estimate. Using percentiles
   of the refits could smooth a bend twice and move the entire interval.
   The bootstrap still estimates the standard error. Bounds and significance

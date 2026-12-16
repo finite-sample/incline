@@ -83,6 +83,7 @@ autocorrelation that understates the uncertainty substantially.
    :nosignatures:
 
    TrendEstimate
+   InferenceReport
    TimeAxis
 ```
 
