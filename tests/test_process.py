@@ -100,7 +100,7 @@ def test_gp_standard_error_is_the_right_order_of_magnitude():
     assert 0.01 < float(np.median(estimate.standard_error)) < 1.0
     assert estimate.provenance.uncertainty_method == "native"
     # The whole point of a usable interval is that it can exclude zero.
-    assert estimate.significant.mean() > 0.5
+    assert estimate.excludes_zero.mean() > 0.5
 
 
 def test_gp_uncertainty_does_not_depend_on_an_arbitrary_step():

@@ -115,6 +115,15 @@ class SiZerMap:
         object.__setattr__(self, "standard_error", standard_error)
         object.__setattr__(self, "significance", significance.astype(int))
 
+    @property
+    def available(self) -> npt.NDArray[np.bool_]:
+        """Cells with finite estimates and positive sampling spread."""
+        return (
+            np.isfinite(self.derivative)
+            & np.isfinite(self.standard_error)
+            & (self.standard_error > 0)
+        )
+
     def to_frame(self) -> pd.DataFrame:
         """Render the sweep as one row per (scale, point).
 
@@ -129,7 +138,9 @@ class SiZerMap:
                 "scale": np.repeat(self.scales, n_points),
                 "derivative": self.derivative.ravel(),
                 "derivative_standard_error": self.standard_error.ravel(),
-                "significance": self.significance.ravel(),
+                "significance": pd.arrays.IntegerArray(
+                    self.significance.ravel(), ~self.available.ravel()
+                ),
             }
         )
 
@@ -211,7 +222,7 @@ class SiZerMap:
         norm = mcolors.BoundaryNorm([-1.5, -0.5, 0.5, 1.5], colormap.N)
 
         image = axes.imshow(
-            self.significance,
+            np.ma.masked_where(~self.available, self.significance),
             aspect="auto",
             origin="lower",
             cmap=colormap,
@@ -313,7 +324,7 @@ class SiZer:
     confidence_level: float = 0.95
     noise: NoiseModel | str | None = None
     simultaneous: bool = True
-    n_bootstrap: int = 200
+    n_bootstrap: int | None = None
     random_state: int | np.random.Generator | None = None
 
     def __post_init__(self) -> None:
@@ -357,12 +368,16 @@ class SiZer:
             raise ValueError(
                 "confidence_level must be finite and strictly between 0 and 1"
             )
-        if (
-            isinstance(self.n_bootstrap, (bool, np.bool_))
-            or not isinstance(self.n_bootstrap, (int, np.integer))
-            or self.n_bootstrap < 2
-        ):
-            raise ValueError("n_bootstrap must be an integer of at least 2")
+        from .smoothers import resolve_interval
+
+        resolve_interval(
+            True,
+            self.smoother.uses_bootstrap,
+            self.simultaneous,
+            self.confidence_level,
+            self.n_bootstrap,
+            self.random_state,
+        )
         if not isinstance(self.simultaneous, (bool, np.bool_)):
             raise ValueError("simultaneous must be boolean")
 
@@ -452,7 +467,9 @@ class SiZer:
                     simultaneous=self.simultaneous,
                     confidence_level=self.confidence_level,
                     n_bootstrap=self.n_bootstrap,
-                    random_state=rng,
+                    random_state=rng
+                    if smoother.uses_bootstrap or self.simultaneous
+                    else None,
                 )
             except Exception as exc:  # a bad scale must not lose the sweep
                 warnings.warn(
@@ -466,7 +483,7 @@ class SiZer:
                 standard_error[row] = estimate.standard_error
             # The smoother already decided what excludes zero, at whichever
             # band width was asked for. Sign it and store.
-            flagged = estimate.significant
+            flagged = estimate.excludes_zero.to_numpy(dtype=bool, na_value=False)
             significance[row] = np.where(
                 flagged, np.sign(estimate.derivative).astype(int), INSIGNIFICANT
             )
@@ -518,7 +535,7 @@ def trend_with_sizer(
     confidence_level: float = 0.95,
     noise: NoiseModel | str | None = None,
     simultaneous: bool = True,
-    n_bootstrap: int = 200,
+    n_bootstrap: int | None = None,
     random_state: int | np.random.Generator | None = None,
 ) -> pd.DataFrame:
     """Estimate a trend and mark where it survives a scale sweep.
@@ -570,7 +587,9 @@ def trend_with_sizer(
         random_state=random_state,
     ).fit(df, value_column, time_column)
     middle = len(sizer_map.scales) // 2
-    result["sizer_significance"] = sizer_map.significance[middle]
+    result["sizer_significance"] = pd.arrays.IntegerArray(
+        sizer_map.significance[middle], ~sizer_map.available[middle]
+    )
 
     regions = sizer_map.significant_regions(min_persistence)
     x = sizer_map.axis.x
