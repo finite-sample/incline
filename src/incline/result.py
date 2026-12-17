@@ -440,13 +440,17 @@ class TrendEstimate:
             A new TrendEstimate.
 
         Raises:
-            ValueError: If exactly one explicit confidence bound is supplied.
+            ValueError: If only one bound is supplied or a simultaneous band
+                is requested without explicit bounds.
         """
         from dataclasses import replace
 
         if (ci_lower is None) != (ci_upper is None):
             raise ValueError("ci_lower and ci_upper must be supplied together")
-        if standard_error is not None and ci_lower is None:
+        if simultaneous and ci_lower is None:
+            raise ValueError("A simultaneous band requires explicit bounds")
+        generated = ci_lower is None
+        if standard_error is not None and generated:
             ci_lower, ci_upper = normal_interval(
                 self.derivative, standard_error, confidence_level
             )
@@ -471,7 +475,9 @@ class TrendEstimate:
             provenance=replace(
                 provenance,
                 uncertainty_method=uncertainty_method,
-                interval_method={
+                interval_method="normal"
+                if generated and uncertainty_method != "native"
+                else {
                     "operator": "simulated_band" if simultaneous else "normal",
                     "native": "posterior",
                     "pipeline_bootstrap": "percentile",

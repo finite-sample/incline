@@ -28,7 +28,9 @@ On the last day the smoothed slope is **0.078 units per day** with an
 approximate 95% interval of **[0.052, 0.103]**. The default quadratic fit
 uses a Gaussian kernel with bandwidth 20% of the time span. The interval
 assumes independent errors with a common variance estimated from the data.
-It applies to one preselected time. A sharp turn can make the instantaneous
+The estimated noise standard deviation is 0.3675 in this sample,
+compared with 0.5 in the data generator. The interval applies to one
+preselected time. A sharp turn can make the instantaneous
 slope quite different from the smoothed slope.
 
 | To change | Use |
@@ -42,8 +44,8 @@ For a DataFrame, use `fit.to_frame(df)` or `from incline import estimate_trend`
 and call `estimate_trend(df)`. The `excludes_zero` column is missing when
 the interval is unavailable. Check `interval_reason` before interpreting it.
 
-Intervals can be expensive. Robust LOESS and adaptive smoothing splines
-use 200 bootstrap refits by default. Set `random_state` for reproducibility
+Intervals can be expensive. Robust LOESS, adaptive smoothing splines and
+L1 trend filtering use 200 bootstrap refits by default. Set `random_state` for reproducibility
 on those fits. See the [inference guide](https://finite-sample.github.io/incline/uncertainty.html)
 for advanced bias options and simultaneous bands.
 
@@ -101,7 +103,7 @@ Pilot bias correction can widen intervals substantially.
 interval centered on the reported estimate with a bootstrap standard error.
 In a [400-series study](https://github.com/finite-sample/incline/blob/0d4d3b37741f44a180a456318d0b61ff8e4a1c3f/tests/test_loess_coverage.py), nominal 95% intervals
 covered the expected slope estimate 367 times on a line and 371 times on a
-wave at the midpoint. Only one wave interval covered the underlying slope.
+wave at the midpoint, about 92% in both cases. Only one wave interval covered the underlying slope.
 See [uncertainty](https://finite-sample.github.io/incline/uncertainty.html#robust-loess-intervals) for the assumptions and example.
 
 The default also assumes **independent** noise. Under AR(1) errors with φ=0.7

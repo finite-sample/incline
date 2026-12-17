@@ -195,3 +195,14 @@ def test_removed_bias_controls_explain_migration(options, replacement):
         with pytest.raises(TypeError) as error:
             call()
         assert replacement in str(error.value)
+
+
+def test_attached_bootstrap_errors_use_a_pointwise_normal_interval():
+    point = estimate(Loess(), DF, with_uncertainty=False)
+    se = np.full(len(DF), 0.25)
+    fitted = point.with_uncertainty(se, "bootstrap")
+    np.testing.assert_allclose(fitted.ci_upper, point.derivative + 1.95996398454 * se)
+    assert fitted.inference.uncertainty_method == "bootstrap"
+    assert fitted.inference.interval_method == "normal"
+    with pytest.raises(ValueError, match="simultaneous"):
+        point.with_uncertainty(se, "bootstrap", simultaneous=True)

@@ -41,7 +41,8 @@ result[
 ```
 
 Use `with_uncertainty=False` to skip the interval calculation. This avoids
-200 bootstrap refits for methods such as robust LOESS.
+200 bootstrap refits for robust LOESS, adaptive smoothing splines and L1
+trend filtering.
 
 `excludes_zero` is a nullable Boolean. A missing value means that no
 usable interval was available. Inspect `interval_status` before counting

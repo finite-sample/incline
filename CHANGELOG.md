@@ -10,9 +10,11 @@ time and can miss sharp changes in the underlying slope.
 
 To reproduce the 2.x shortcut, use
 `estimate_trend(df, method="smoothing_spline", with_uncertainty=False)`.
-For robust LOESS or adaptive splines, set `random_state` for reproducible
+For robust LOESS, adaptive splines or L1 trend filtering, set `random_state` for reproducible
 bootstrap intervals or `with_uncertainty=False` to skip refits.
 
+
+### Interval options
 
 - Add optional `inference=BiasAware(max_curvature=...)` for pointwise local polynomial slope intervals.
   Report the bias bound, critical value and covariance source. Estimated
@@ -26,7 +28,6 @@ bootstrap intervals or `with_uncertainty=False` to skip refits.
 | `estimate_trend(df)` for the adaptive spline | Use `estimate_trend(df, method="smoothing_spline")`. The new default is `local_poly` |
 | `bias_correct=True` | `inference=BiasCorrected()` |
 | `bias_correct=True, pilot_scale=s` | `inference=BiasCorrected(pilot_scale=s)` |
-| `max_curvature=m` on the development branch | `inference=BiasAware(max_curvature=m)` |
 | `fit.significant`, `significant_trend` or ranking's `significant` | `fit.excludes_zero` or the nullable `excludes_zero` column |
 | Treat a missing interval as false | Check `interval_status` and `interval_reason` for trend rows |
 | Pass shared fit controls positionally | Use keywords beginning with `derivative_order` |
@@ -36,6 +37,11 @@ Use `fit.summary()` and `fit.inference` to inspect interval construction,
 the target, noise assumptions and refit counts. Import both strategies
 from `incline`.
 
+### Changes to results
+
+- When you supply standard errors without bounds, `with_uncertainty` now
+  reports a normal pointwise interval even if a bootstrap produced the
+  standard errors. Simultaneous bands require explicit bounds.
 - When no seasonal cycle is found, the seasonal bootstrap now uses the
   fitted trend to calculate residuals. Previously it subtracted each
   observation from itself. On a 200-point noisy line the largest reported
