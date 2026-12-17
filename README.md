@@ -137,6 +137,12 @@ leaders are distinguishable from flat.
 
 ## Installation
 
+You need Python 3.13 or later. Upgrading from 2.x? The DataFrame shortcut
+now fits a local polynomial and computes intervals. For the previous
+behavior, use `estimate_trend(df, method="smoothing_spline", with_uncertainty=False)`.
+See the [migration table](https://github.com/finite-sample/incline/blob/master/CHANGELOG.md)
+for renamed fields and inference settings.
+
 ```bash
 pip install incline
 ```

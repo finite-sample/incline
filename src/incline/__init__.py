@@ -70,7 +70,7 @@ from .smoothers import (
 try:
     __version__ = version("incline")
 except PackageNotFoundError:  # pragma: no cover - only when running from source
-    __version__ = "2.0.0.dev0"
+    __version__ = "3.0.0.dev0"
 
 __all__ = [
     "AR1",

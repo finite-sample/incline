@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 3.0.0 — 2026-12-16
+
+Python 3.13 or later is required. The DataFrame shortcut now fits a local
+quadratic polynomial with a fixed bandwidth of 20% of the time span. This
+gives users an explicit smoothing scale and avoids 200 adaptive spline
+refits when requesting intervals. The default interval applies at a single
+time and can miss sharp changes in the underlying slope.
+
+To reproduce the 2.x shortcut, use
+`estimate_trend(df, method="smoothing_spline", with_uncertainty=False)`.
+For robust LOESS or adaptive splines, set `random_state` for reproducible
+bootstrap intervals or `with_uncertainty=False` to skip refits.
+
 
 - Add optional `inference=BiasAware(max_curvature=...)` for pointwise local polynomial slope intervals.
   Report the bias bound, critical value and covariance source. Estimated
@@ -26,8 +38,8 @@ from `incline`.
 
 - When no seasonal cycle is found, the seasonal bootstrap now uses the
   fitted trend to calculate residuals. Previously it subtracted each
-  observation from itself and could return unavailable intervals.
-
+  observation from itself. On a 200-point noisy line the largest reported
+  standard error increased from less than 1e-15 to 0.194.
 
 - Center robust LOESS intervals on the reported estimate. Using percentiles
   of the refits could smooth a bend twice and move the entire interval.
@@ -37,7 +49,15 @@ from `incline`.
 - Standardize residuals even for very small measurement units. Previously
   the residual bootstrap could apply the noise scale twice, making standard
   errors too small and reporting spurious trends. Constant residuals now
-  yield a warning and unavailable uncertainty.
+  yield a warning and unavailable uncertainty. After converting the same
+  50 observations to units 1e-14 times as large and back, the largest LOESS
+  standard error discrepancy fell from 0.0957 to less than 1e-14.
+  The new normalization can also change rounding in adaptive spline refits.
+  In a seeded 64-point comparison the largest spline endpoint change was
+  below 7e-8. Robust LOESS bounds moved by up to 0.0622 due to recentering.
+- Construct local polynomial designs directly. With the same settings the
+  estimates and bounds matched 2.0.0 within 1e-10 on the seeded comparison.
+  Switching the default estimator changed slopes by up to 0.1232 on that series.
 
 ## 2.0.0 — 2026-08-29
 

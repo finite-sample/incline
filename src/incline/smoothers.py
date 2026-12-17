@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
+from functools import wraps
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import numpy as np
@@ -51,6 +52,7 @@ from .uncertainty import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Self
 
     from .axis import TimeAxis
@@ -90,6 +92,30 @@ def _validate_scale(scale: float) -> float:
     if not _finite_number(scale) or not 0.0 < float(scale) <= 1.0:
         raise ValueError("scale must be finite and in (0, 1]")
     return float(scale)
+
+
+def _explain_bias_options[**P, R](fit: Callable[P, R]) -> Callable[P, R]:
+    """Explain removed controls without changing the public signature or fitting."""
+
+    @wraps(fit)
+    def checked(*args: P.args, **kwargs: P.kwargs) -> R:
+        if "max_curvature" in kwargs:
+            bound = kwargs["max_curvature"]
+            raise TypeError(f"Use inference=BiasAware(max_curvature={bound!r})")
+        if "pilot_scale" in kwargs or "bias_correct" in kwargs:
+            if kwargs.get("bias_correct") is False:
+                raise TypeError(
+                    "For an uncorrected fit, omit bias_correct and pilot_scale"
+                )
+            scale = kwargs.get("pilot_scale")
+            pilot = "" if scale is None else f"pilot_scale={scale!r}"
+            raise TypeError(
+                f"bias_correct, pilot_scale removed. "
+                f"Use inference=BiasCorrected({pilot})"
+            )
+        return fit(*args, **kwargs)
+
+    return checked
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -447,6 +473,7 @@ class Smoother(ABC):
         del axis, y, derivative_order, confidence_level
         return None
 
+    @_explain_bias_options
     def fit(
         self,
         axis: TimeAxis,

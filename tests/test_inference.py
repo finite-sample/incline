@@ -169,3 +169,29 @@ def test_error_model_is_independent_of_strategy():
         assert ar.inference.interval_method == iid.inference.interval_method
         assert ar.inference.confidence_level == 0.95
         assert ar.inference.scope == "pointwise"
+
+
+@pytest.mark.parametrize(
+    ("options", "replacement"),
+    [
+        ({"bias_correct": True}, "inference=BiasCorrected()"),
+        (
+            {"bias_correct": True, "pilot_scale": 0.1},
+            "inference=BiasCorrected(pilot_scale=0.1)",
+        ),
+        ({"max_curvature": 0.5}, "inference=BiasAware(max_curvature=0.5)"),
+        ({"bias_correct": False}, "omit bias_correct"),
+    ],
+)
+def test_removed_bias_controls_explain_migration(options, replacement):
+    from incline import LocalPolynomial, TimeAxis
+
+    model = LocalPolynomial()
+    for call in (
+        lambda: estimate(model, DF, **options),
+        lambda: estimate_trend(DF, **options),
+        lambda: model.fit(TimeAxis.positional(len(DF)), DF.value.to_numpy(), **options),
+    ):
+        with pytest.raises(TypeError) as error:
+            call()
+        assert replacement in str(error.value)

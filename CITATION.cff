@@ -2,19 +2,16 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "incline: Comprehensive Trend Estimation for Noisy Time Series"
-version: "2.0.0"
-date-released: "2026-08-28"
+version: "3.0.0"
+date-released: "2026-12-16"
 url: "https://github.com/finite-sample/incline"
 repository-code: "https://github.com/finite-sample/incline"
 repository-artifact: "https://pypi.org/project/incline/"
 abstract: >-
-  A Python package for estimating the trend at a point in a noisy time series, with
-  calibrated uncertainty. Smooths the series and differentiates the smooth, and can report
-  uncertainty for every estimator: operator-based for linear smoothers, from the posterior
-  for Gaussian processes and state-space models, and bootstrapped otherwise. Includes
-  Savitzky-Golay filters, splines, LOESS, local polynomials, L1 trend filtering,
-  multi-scale analysis (SiZer) and seasonal decomposition. Coverage is verified by
-  Monte Carlo against known truth.
+  Estimate local slopes in noisy time series. The default local polynomial
+  fit reports pointwise intervals for the smoothed slope. Other estimators
+  include LOESS, splines, Gaussian processes and state-space models.
+  Coverage depends on smoothing bias and assumptions about the noise.
 keywords:
   - time-series
   - derivative
@@ -40,6 +37,6 @@ preferred-citation:
       given-names: "Suriyan"
     - family-names: "Sood"
       given-names: "Gaurav"
-  version: "2.0.0"
-  date-released: "2026-08-28"
+  version: "3.0.0"
+  date-released: "2026-12-16"
   url: "https://github.com/finite-sample/incline"
