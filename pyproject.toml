@@ -1,7 +1,7 @@
 [project]
 name = "incline"
-version = "2.0.0"
-description = "Estimate Trend at a Particular Point in a Noisy Time Series"
+version = "3.0.0"
+description = "Estimate local slopes and uncertainty in noisy time series"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

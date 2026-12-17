@@ -2,7 +2,7 @@
 
 ## Requirements
 
-incline requires Python 3.12 or later. Package installers resolve its runtime
+incline requires Python 3.13 or later. Package installers resolve its runtime
 dependencies from `pyproject.toml`.
 
 ## Install from PyPI

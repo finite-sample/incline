@@ -30,6 +30,7 @@ from .smoothers import (
     SavitzkyGolay,
     Smoother,
     SmoothingSpline,
+    _explain_bias_options,
     build,
 )
 
@@ -53,6 +54,7 @@ __all__ = [
 ]
 
 
+@_explain_bias_options
 def estimate(
     smoother: Smoother,
     df: pd.DataFrame,
@@ -361,6 +363,7 @@ def kalman_trend(
     return _frame(smoother, df, value_column, time_column, **kwargs)
 
 
+@_explain_bias_options
 def estimate_trend(
     df: pd.DataFrame,
     value_column: str = "value",

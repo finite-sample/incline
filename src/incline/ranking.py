@@ -129,8 +129,9 @@ def trending(
             estimate or as a sequence alongside ``ids``.
         window_length: How many of the most recent observations to summarize.
         aggregation: ``'mean'``, ``'max'``, ``'median'`` or ``'last'``. The
-            last value preserves its pointwise uncertainty exactly; the mean
-            uses a conservative bound because the covariance is unavailable.
+            last value retains its standard error. The mean uses a conservative
+            bound because the covariance is unavailable. Both summaries use
+            a new normal interval, even if the input used another rule.
         weighting: Weighting across the window for ``'mean'``.
         half_life: Observations required for exponential weights to halve.
             Required when ``weighting='exponential'`` and unavailable otherwise.
