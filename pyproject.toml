@@ -1,7 +1,7 @@
 [project]
 name = "incline"
 version = "3.0.0"
-description = "Estimate local slopes and uncertainty in noisy time series"
+description = "Estimate Local Trend in a Noisy Time Series"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -36,6 +36,7 @@ Homepage = "https://github.com/finite-sample/incline"
 Documentation = "https://finite-sample.github.io/incline/"
 Repository = "https://github.com/finite-sample/incline"
 Issues = "https://github.com/finite-sample/incline/issues"
+Changelog = "https://github.com/finite-sample/incline/blob/master/CHANGELOG.md"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.14"]
