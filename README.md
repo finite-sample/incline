@@ -1,4 +1,4 @@
-# incline: Estimate Local Trend in a Noisy Time Series
+# incline: estimate the local trend in a noisy time series
 
 [![PyPI version](https://img.shields.io/pypi/v/incline.svg)](https://pypi.org/project/incline/)
 [![Downloads](https://static.pepy.tech/badge/incline)](https://pepy.tech/project/incline)
