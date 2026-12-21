@@ -27,7 +27,7 @@ dependencies = [
     "numpy>=2.4.6",
     "scipy>=1.15.3",
     "statsmodels>=0.14.3",
-    "scikit-learn>=1.5.2",
+    "scikit-learn>=1.10.0",
     "matplotlib>=3.10.7",
 ]
 
@@ -44,7 +44,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "ruff>=0.14",
+    "ruff>=0.17.7",
     "pyright>=1.1.390",
     "pydoclint>=0.5",
     "pre-commit>=4",
