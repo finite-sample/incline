@@ -44,7 +44,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
     "pyright>=1.1.390",
     "pydoclint>=0.5",
     "pre-commit>=4",
