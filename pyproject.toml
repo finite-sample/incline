@@ -112,6 +112,9 @@ filterwarnings = [
     # an array shape or builds a bare-integer timedelta.
     "ignore:Setting the shape on a NumPy array has been deprecated:DeprecationWarning",
     "ignore:The 'generic' unit for NumPy timedelta is deprecated:DeprecationWarning",
+    # statsmodels 0.15.0, the current release, does this in its state-space models
+    # and NumPy 2.6 deprecated it.
+    "ignore:Passing several requirements as one string to numpy.require:DeprecationWarning",
     # scipy's FITPACK reports when a smoothing spline hits its iteration cap.
     # Whether it does is platform-dependent -- ubuntu x86 sees it where macOS
     # arm64 does not, on the same scipy 1.18.0 -- so a test asserting some
