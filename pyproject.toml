@@ -9,15 +9,15 @@ authors = [
     { name = "Suriyan Laohaprapanon", email = "suriyant@gmail.com" },
     { name = "Gaurav Sood" },
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 keywords = ["time-series", "derivative", "slope", "trend", "savitzky-golay", "spline"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Utilities",
@@ -70,7 +70,7 @@ docs = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 external = ["DOC"]
