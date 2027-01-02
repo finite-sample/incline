@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.0 — 2027-01-02
+
+Require Python 3.14 or later, pandas 2.3.3 or later, SciPy 1.16.1 or later,
+scikit-learn 1.10 or later, and statsmodels 0.14.5 or later.
+
 ## 3.0.0 — 2026-12-16
 
 Python 3.13 or later is required. The DataFrame shortcut now fits a local
