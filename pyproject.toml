@@ -1,6 +1,6 @@
 [project]
 name = "incline"
-version = "3.0.0"
+version = "3.1.0"
 description = "Estimate Local Trend in a Noisy Time Series"
 readme = "README.md"
 license = "MIT"
