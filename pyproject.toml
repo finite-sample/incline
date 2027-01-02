@@ -23,10 +23,10 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
-    "pandas>=2.2.3",
+    "pandas>=2.3.3",
     "numpy>=2.4.6",
-    "scipy>=1.15.3",
-    "statsmodels>=0.14.3",
+    "scipy>=1.16.1",
+    "statsmodels>=0.14.5",
     "scikit-learn>=1.10.0",
     "matplotlib>=3.10.7",
 ]

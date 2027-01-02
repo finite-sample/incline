@@ -657,10 +657,10 @@ test = [
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.10.7" },
     { name = "numpy", specifier = ">=2.4.6" },
-    { name = "pandas", specifier = ">=2.2.3" },
+    { name = "pandas", specifier = ">=2.3.3" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
-    { name = "scipy", specifier = ">=1.15.3" },
-    { name = "statsmodels", specifier = ">=0.14.3" },
+    { name = "scipy", specifier = ">=1.16.1" },
+    { name = "statsmodels", specifier = ">=0.14.5" },
 ]
 
 [package.metadata.requires-dev]
